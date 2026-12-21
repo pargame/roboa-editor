@@ -36,7 +36,8 @@ public static class HwpLayoutTests
     {
         try
         {
-            using var document = new HwpRenderer().Open(path);
+            // 직접 쪽을 나누는 길을 본다. rhwp가 그리면 이 길을 타지 않는다.
+            using var document = new HwpRenderer { UseRhwp = false }.Open(path);
             // 띄운 개체를 그리는 길도 지나가게 한 쪽씩 그려 본다.
             for (var i = 0; i < document.PageCount; i++) document.RenderPage(i, 0.5);
             return document.PageCount;

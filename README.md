@@ -5,7 +5,7 @@
 - C# / WPF (.NET 10), x64
 - 동영상·음악: [libmpv](https://mpv.io/) 플러그인 (FFmpeg 기반, 하드웨어 디코딩). GIF·MP4 변환도 이 플러그인이 합니다.
 - 사진: Windows 이미지 코덱(WIC) 플러그인 (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC, AVIF 등). 움직이는 GIF도 재생합니다.
-- 문서: Windows 내장 PDF 엔진(`Windows.Data.Pdf`) 플러그인(PDF와, PDF 내용을 담아 저장한 Illustrator 파일 `.ai`), 한글(HWP 5.0·HWPX)·Word(.docx, Word가 있는 PC에서는 .doc도)·마크다운·텍스트 문서를 직접 읽는 문서 플러그인. 한글·Word 문서는 WebView2로 띄운 웹 편집기(rhwp-studio, docx-editor.dev)에서 고칩니다.
+- 문서: 문서 플러그인. PDF와 PDF 내용을 담아 저장한 Illustrator 파일(`.ai`)은 Windows 내장 PDF 엔진(`Windows.Data.Pdf`)으로, 한글(HWP 5.0·HWPX)은 공개 HWP 엔진 rhwp로, Word(.docx, Word가 있는 PC에서는 .doc도)·마크다운·텍스트 문서는 직접 읽어서 그립니다. 한글·Word 문서는 WebView2로 띄운 웹 편집기(rhwp-studio, docx-editor.dev)에서 고칩니다.
 - 표: CSV·TSV를 읽고 쓰는 플러그인과, 엑셀(.xlsx, 엑셀이 있는 PC에서는 .xls도)을 서식·수식을 지키며 읽고 쓰는 [ClosedXML](https://github.com/ClosedXML/ClosedXML) 플러그인. 앱이 엑셀처럼 고치는 화면을 줍니다.
 
 ## 사용법
@@ -52,7 +52,7 @@
 
 이전·다음 파일은 지금 보고 있는 것과 같은 종류(동영상, 음악, 사진, 문서, 표)만 탐색기와 같은 이름 순서로 넘기고, 넘길 파일이 없는 쪽 버튼은 꺼 둡니다. 큰 파일은 여는 데 시간이 걸리므로 화살표는 화면에 뜬 파일이 아니라 여는 중인 파일 기준으로 바로 맞추고(`_pendingPath`), 저장 같은 일은 다 열릴 때까지 화면에 떠 있는 파일(`_currentPath`)에 합니다. 정지 버튼은 영상을 닫지 않고 처음으로 돌려서 멈춥니다. 문서는 창 크기와 화면 배율에 맞춰 쪽을 다시 그려서, 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않습니다.
 
-한글·Word 문서는 열면 편집기로 보이지만(아래 "한글·Word 편집기"), 인쇄·다른 형식으로 저장·도장과 편집기를 띄우지 못할 때 쓰는 쪽 보기는 문서 플러그인이 그립니다. 한글 문서는 한글 프로그램 없이 파일을 직접 읽어서 글자 모양(글꼴, 크기, 굵게·기울임·밑줄·취소선, 색), 문단 모양(정렬, 여백, 들여쓰기, 줄 간격), 개요 번호·문단 번호·글머리표, 표(셀 합치기, 테두리, 배경색), 그림, 글상자의 글, 글자처럼 다루지 않고 띄운 표·그림·글상자의 자리, 쪽 크기·여백, 다단, 쪽 배경, 머리말·꼬리말(홀짝 쪽 구분 포함), 쪽 번호, 각주·미주를 보여 줍니다. 줄 바꿈과 쪽 나누기는 WPF가 다시 하므로 쪽 경계가 원본과 다를 수 있고, 한컴 글꼴이 없으면 이름에 맞춰 바탕이나 맑은 고딕으로 대신 그립니다. 각주는 쪽 아래가 아니라 구역 끝에, 미주는 문서 끝에 모아서 보여 줍니다. 수식과 도형 모양은 아직 그리지 않고, 암호가 걸렸거나 배포용으로 저장한 문서는 열지 않습니다.
+한글·Word 문서는 열면 편집기로 보이지만(아래 "한글·Word 편집기"), 인쇄·다른 형식으로 저장·도장과 편집기를 띄우지 못할 때 쓰는 쪽 보기는 문서 플러그인이 그립니다. 한글 문서는 받아 둔 rhwp 명령줄 도구(아래 "hwp를 hwpx로 바꾸기")가 있으면 rhwp가 한글처럼 쪽을 나눠 그린 PDF(`export-pdf --backend direct`)를 Windows PDF 엔진으로 보여 주므로, 수식과 도형까지 원본에 가깝게 나오고 쪽 수도 편집기와 같습니다. 도구가 아직 없거나 rhwp가 그리지 못하면 한글 프로그램 없이 파일을 직접 읽어서 글자 모양(글꼴, 크기, 굵게·기울임·밑줄·취소선, 색), 문단 모양(정렬, 여백, 들여쓰기, 줄 간격), 개요 번호·문단 번호·글머리표, 표(셀 합치기, 테두리, 배경색), 그림, 글상자의 글, 글자처럼 다루지 않고 띄운 표·그림·글상자의 자리, 쪽 크기·여백, 다단, 쪽 배경, 머리말·꼬리말(홀짝 쪽 구분 포함), 쪽 번호, 각주·미주를 보여 줍니다. 줄 바꿈과 쪽 나누기는 WPF가 다시 하므로 쪽 경계가 원본과 다를 수 있고, 한컴 글꼴이 없으면 이름에 맞춰 바탕이나 맑은 고딕으로 대신 그립니다. 각주는 쪽 아래가 아니라 구역 끝에, 미주는 문서 끝에 모아서 보여 주고, 수식과 도형 모양은 그리지 않습니다. 이렇게 직접 그린 경우에는 rhwp를 백그라운드에서 받아 두어 다음에 열 때부터 씁니다. 암호가 걸렸거나 배포용으로 저장한 문서는 열지 않습니다.
 
 Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번호 매기기·글머리표, 표(셀 합치기, 테두리, 배경색, 표 스타일의 테두리), 그림, 글상자의 글, 형광펜, 구역별 쪽 크기·방향·여백·단, 머리말·꼬리말과 쪽 번호 필드, 각주·미주를 보여 줍니다. 떠 있는 그림과 글상자는 위치를 따르지 않고 놓인 문단 자리에 넣고, 첫 쪽 전용 머리말과 변경 내용 추적의 지운 글은 보여 주지 않습니다. 예전 형식 .doc는 직접 읽지 않고, 이 PC에 Microsoft Word가 있을 때만 Word를 화면에 띄우지 않고 불러서 임시 .docx로 바꾼 뒤 읽습니다. Word가 없으면 .docx로 저장해서 열라고 알립니다.
 
@@ -196,7 +196,7 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만듭니다. 초당 프�
 
 #### hwp를 hwpx로 바꾸기
 
-예전 한글 문서(.hwp)를 HWPX로 바꾸는 일은 공개 HWP 엔진 [rhwp](https://github.com/edwardkim/rhwp)(MIT)의 명령줄 도구가 합니다. 문단·글자 모양·표·그림을 그대로 옮기고, `--verify`로 바꾼 파일을 다시 읽어 원본과 내용이 다르면 저장하지 않습니다. 이 도구는 커서 앱에 넣지 않고, 처음 바꿀 때 GitHub 릴리스에서 한 번 받아 `%LOCALAPPDATA%\<앱 이름>\Tools\rhwp-<버전>\`에 풀어 둡니다. 받을 버전·주소·SHA-256은 문서 플러그인의 `RhwpTool`에 고정해 두고, 받은 파일이 그 SHA-256과 맞을 때만 풉니다. 받아 둔 폴더에는 rhwp의 라이선스와 고지 파일이 함께 들어 있습니다.
+예전 한글 문서(.hwp)를 HWPX로 바꾸는 일은 공개 HWP 엔진 [rhwp](https://github.com/edwardkim/rhwp)(MIT)의 명령줄 도구가 합니다. 문단·글자 모양·표·그림을 그대로 옮기고, `--verify`로 바꾼 파일을 다시 읽어 원본과 내용이 다르면 저장하지 않습니다. 이 도구는 커서 앱에 넣지 않고, 처음 바꿀 때(또는 한글 문서를 처음 열 때 백그라운드에서) GitHub 릴리스에서 한 번 받아 `%LOCALAPPDATA%\<앱 이름>\Tools\rhwp-<버전>\`에 풀어 둡니다. 받을 버전·주소·SHA-256은 문서 플러그인의 `RhwpTool`에 고정해 두고, 받은 파일이 그 SHA-256과 맞을 때만 풉니다. 받아 둔 폴더에는 rhwp의 라이선스와 고지 파일이 함께 들어 있습니다.
 
 앱은 이 기능을 `IDocumentConverter`(원본 확장자 → 결과 확장자)로만 알고, 저장 메뉴에 "<결과 형식>로 저장" 항목을 더해 바꾼 뒤 결과를 탭으로 엽니다(`ViewerPane.Convert.cs`).
 
@@ -316,10 +316,10 @@ src/
 plugins/
   RoboaEditor.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   RoboaEditor.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
-  RoboaEditor.Plugin.Pdf/       Windows 내장 PDF 엔진
   RoboaEditor.Plugin.Csv/       CSV·TSV 읽기·쓰기(인코딩·구분자 자동 판별, 원래 형식대로 저장)
   RoboaEditor.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 열어 둔 통합 문서에 변경을 적용: WorkbookSession, CellText, CellStyles, DeletedReferences)
-  RoboaEditor.Plugin.Documents/ 문서 읽기: 한글(HwpReader, HwpxReader), Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
+  RoboaEditor.Plugin.Documents/ 문서 읽기: PDF(PdfRenderer, PdfPages), 한글(rhwp의 PDF, 없으면 HwpReader·HwpxReader),
+                                Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
                                 공통 모델(Model)로 모아 FlowDocument로 배치(FlowBuilder, LaidOutDocument).
                                 글 고치기(TextFile, ParagraphEditing), hwp→hwpx 바꾸기(HwpxConverter, RhwpTool)
 tests/
@@ -356,7 +356,7 @@ mpv는 `wid` 옵션으로 받은 창 아래에 자기 스레드에서 자식 창
 
 ### 문서 플러그인의 구조
 
-문서 플러그인 하나에 형식별 문서 엔진(`HwpRenderer`, `WordRenderer`, `MarkdownRenderer`, `TextRenderer`)이 들어 있고, 엔진마다 자기 형식을 읽어 같은 모델(`Model.cs`)로 모은 뒤 `LaidOutDocument`에 넘깁니다. 마크다운 엔진은 글을 고치는 동안의 미리보기도 같은 모델을 `FlowBuilder`로 옮겨 만들되, 쪽을 나누지 않고 A4 너비에 맞춰 둔 표 칸과 그림 크기를 미리보기 너비에 따라 줄어드는 비율로 바꿉니다. 모델의 길이는 모두 1/96인치이고, 문단의 왼쪽 여백은 한글처럼 첫 줄이 시작하는 자리입니다. 그래서 둘째 줄부터의 자리를 왼쪽 여백으로 보는 Word의 내어쓰기는 `DocxReader`가 내어쓰기만큼 당겨서 옮깁니다.
+문서 플러그인 하나에 형식별 문서 엔진(`PdfRenderer`, `HwpRenderer`, `WordRenderer`, `MarkdownRenderer`, `TextRenderer`)이 들어 있습니다. PDF는 `PdfPages`가 Windows PDF 엔진으로 그리고, 한글은 rhwp가 만든 PDF를 메모리에 읽어 같은 `PdfPages`로 그립니다(임시 PDF는 읽자마자 지웁니다). 그 밖의 엔진과 rhwp를 쓰지 못한 한글 엔진은 자기 형식을 읽어 같은 모델(`Model.cs`)로 모은 뒤 `LaidOutDocument`에 넘깁니다. 마크다운 엔진은 글을 고치는 동안의 미리보기도 같은 모델을 `FlowBuilder`로 옮겨 만들되, 쪽을 나누지 않고 A4 너비에 맞춰 둔 표 칸과 그림 크기를 미리보기 너비에 따라 줄어드는 비율로 바꿉니다. 모델의 길이는 모두 1/96인치이고, 문단의 왼쪽 여백은 한글처럼 첫 줄이 시작하는 자리입니다. 그래서 둘째 줄부터의 자리를 왼쪽 여백으로 보는 Word의 내어쓰기는 `DocxReader`가 내어쓰기만큼 당겨서 옮깁니다.
 
 HWP 5.0은 OLE 복합 파일(CFB) 안에 `FileHeader`, `DocInfo`, `BodyText/SectionN`, `BinData/BINxxxx` 스트림이 있고, 스트림은 raw deflate로 압축된 태그 레코드(태그 10비트, 깊이 10비트, 크기 12비트) 열입니다. `CompoundFile`이 CFB를 직접 읽고, `HwpReader`가 `DocInfo`에서 글꼴·글자 모양·문단 모양·테두리/배경·번호/글머리표·그림 목록을 모은 뒤 구역마다 문단 레코드를 따라가며 표(`tbl `), 그리기 개체(`gso `), 구역 정의(`secd`), 단 정의(`cold`), 머리말·꼬리말(`head`, `foot`), 쪽 번호 위치(`pgnp`), 자동 번호(`atno`), 각주·미주(`fn  `, `en  `) 컨트롤을 읽고 나머지는 건너뜁니다. 문단 글자 속 확장 컨트롤 문자는 같은 문단의 `CTRL_HEADER`와 나온 순서대로 짝을 짓습니다. HWPX는 zip 안의 `Contents/header.xml`, `Contents/section*.xml`, `content.hpf`를 `HwpxReader`가 요소의 로컬 이름으로 읽습니다. 두 형식 모두 같은 모델로 모이고, `FlowBuilder`가 이것을 구역마다 WPF `FlowDocument`로 옮겨 쪽을 나눕니다.
 

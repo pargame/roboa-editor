@@ -4,7 +4,6 @@
     <Project Path="plugins/RoboaEditor.Plugin.Documents/RoboaEditor.Plugin.Documents.csproj" />
     <Project Path="plugins/RoboaEditor.Plugin.Excel/RoboaEditor.Plugin.Excel.csproj" />
     <Project Path="plugins/RoboaEditor.Plugin.Mpv/RoboaEditor.Plugin.Mpv.csproj" />
-    <Project Path="plugins/RoboaEditor.Plugin.Pdf/RoboaEditor.Plugin.Pdf.csproj" />
     <Project Path="plugins/RoboaEditor.Plugin.WicImage/RoboaEditor.Plugin.WicImage.csproj" />
   </Folder>
   <Folder Name="/src/">

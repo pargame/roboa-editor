@@ -2,6 +2,8 @@
 
   <!-- 외부 테스트 패키지 없이 도는 점검 프로그램. README의 "자동 점검"대로 dotnet run으로 돌리고, 하나라도 틀리면 종료 코드가 1이다. -->
   <PropertyGroup>
+    <!-- 문서 플러그인을 참조하므로 그 대상 프레임워크(Windows SDK 버전)에 맞춘다. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
