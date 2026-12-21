@@ -12,6 +12,8 @@ const MAX_CHARS = 40000;
 const MAX_FOUND = 200;
 const REF = /^p(\d+)$/i;
 const ALIGN = { left: 'Left', center: 'Centered', right: 'Right', justify: 'Justified' };
+const TABLE_OPS = new Set(['insert_rows', 'delete_rows', 'insert_columns', 'delete_columns']);
+const MAX_TABLE_COUNT = 100;
 
 class EditError extends Error {}
 
@@ -58,20 +60,28 @@ export function createDocumentAccess(currentEditor) {
   }
 
   // 여러 본문(문서 본문이나 표의 칸)에 든 표를 한꺼번에 훑고, 칸 안에 또 표가 있으면 한 겹씩 더 내려간다.
+  // 칸 안 문단에는 어느 표의 몇째 행·칸인지(cell)도 적어 두어 표의 행·열을 고칠 때 쓴다. 겹친 표는 가장 안쪽 표가 남는다.
   function label(bodies, list, at) {
     while (bodies.length > 0) {
       const tables = ask(bodies.map(({ body }) => ({ op: 'getTables', scope: { body } })));
       const found = tables.flatMap((value, i) => value.handles.map((table, number) => ({ table, name: `${bodies[i].place ? `${bodies[i].place} 안 ` : ''}표${number + 1}` })));
       const rows = ask(found.map(({ table }) => ({ op: 'getTableRows', table })));
-      const rowList = rows.flatMap((value, i) => value.handles.map((row, r) => ({ row, name: `${found[i].name} ${r + 1}행` })));
+      const rowList = rows.flatMap((value, i) => value.handles.map((row, r) => ({ row, r, rowCount: value.handles.length, table: found[i], name: `${found[i].name} ${r + 1}행` })));
       const cells = ask(rowList.map(({ row }) => ({ op: 'getTableCells', row })));
-      const cellList = cells.flatMap((value, i) => value.handles.map((cell, c) => ({ cell, place: `${rowList[i].name} ${c + 1}열` })));
+      const cellList = cells.flatMap((value, i) => value.handles.map((cell, c) => ({
+        cell,
+        place: `${rowList[i].name} ${c + 1}열`,
+        at: { table: rowList[i].table.table, name: rowList[i].table.name, row: rowList[i].row, rowIndex: rowList[i].r, rowCount: rowList[i].rowCount, cellIndex: c, cellCount: value.handles.length },
+      })));
       const inner = ask(cellList.map(({ cell }) => ({ op: 'getTableCellBody', cell })));
       const inside = ask(inner.map((value) => ({ op: 'getParagraphs', body: value.handle })));
       inside.forEach((value, i) => {
         for (const handle of value.handles) {
           const index = at.get(handle.ref);
-          if (index !== undefined) list[index].note = cellList[i].place;
+          if (index !== undefined) {
+            list[index].note = cellList[i].place;
+            list[index].cell = cellList[i].at;
+          }
         }
       });
       // 문단이 여럿 든 칸만 그 안에 표가 있을 수 있다.
@@ -143,8 +153,105 @@ export function createDocumentAccess(currentEditor) {
     return font;
   }
 
+  // ---- 표의 행·열 고치기
+  //
+  // ref는 표 칸 안의 문단이고, 그 칸이 든 행·칸을 기준으로 넣거나 지운다. 표마다 뒤쪽 행·열부터 바꿔서 앞쪽 번호가 밀리지 않게 한다.
+  // 편집기는 열을 표의 맨 앞이나 맨 끝에만 넣게 해 준다.
+  function tableEdits(edits) {
+    const { list } = paragraphs();
+    const plans = edits.map((item, number) => {
+      const op = String(item?.op ?? '');
+      const where = `${number + 1}번째 고치기(${op})`;
+      const match = REF.exec(String(item.ref ?? '').trim());
+      const entry = match ? list[Number(match[1]) - 1] : null;
+      if (!entry) throw new EditError(`${where}: 표 칸 안 문단의 ref(read_document에서 표 몇 행 몇 열이라고 나온 문단의 p 번호)가 필요해요`);
+      if (!entry.cell) throw new EditError(`${where}: ${item.ref}는 표 칸 안의 문단이 아니에요`);
+      const cell = entry.cell;
+      const rows = op.endsWith('_rows');
+      let values;
+      if (item.values !== undefined) {
+        if (op !== 'insert_rows') throw new EditError(`${where}: values는 insert_rows에만 쓸 수 있어요`);
+        const given = Array.isArray(item.values) && item.values.every((row) => !Array.isArray(row)) ? [item.values] : item.values;
+        if (!Array.isArray(given) || !given.every(Array.isArray)) throw new EditError(`${where}: values는 행들의 배열이어야 해요(예: [["가", "나"]])`);
+        values = given.map((row) => row.map((value) => inward(String(value ?? ''))));
+        if (values.some((row) => row.length > cell.cellCount)) throw new EditError(`${where}: 이 표는 한 행이 ${cell.cellCount}칸인데 values의 한 행에 그보다 많은 값이 있어요`);
+        if (values.flat().some((value) => /[\u0000-\u0008]/.test(value))) throw new EditError(`${where}: values에 쓸 수 없는 제어 글자가 있어요`);
+      }
+      const count = item.count === undefined ? Math.max(1, values?.length ?? 1) : Number(item.count);
+      if (!Number.isInteger(count) || count < 1 || count > MAX_TABLE_COUNT) throw new EditError(`${where}: count는 1~${MAX_TABLE_COUNT}이어야 해요`);
+      if (values && values.length > count) throw new EditError(`${where}: 넣을 행이 ${count}개인데 values는 ${values.length}행이에요`);
+      const remove = op.startsWith('delete');
+      const after = item.where !== 'before';
+      const [index, size] = rows ? [cell.rowIndex, cell.rowCount] : [cell.cellIndex, cell.cellCount];
+      if (remove && index + count > size) throw new EditError(`${where}: ${index + 1}번째부터 ${count}개를 지우려는데 이 표는 ${size}${rows ? '행' : '칸'}이에요`);
+      if (remove && count >= size) throw new EditError(`${where}: 표의 ${rows ? '행' : '열'}을 모두 지울 수는 없어요`);
+      let operation;
+      // 편집기는 값을 넣을 행 수와 칸 수가 꼭 맞아야 받으므로 모자란 자리는 빈 글로 채운다.
+      const filled = values && Array.from({ length: count }, (_, r) => Array.from({ length: cell.cellCount }, (_, c) => values[r]?.[c] ?? ''));
+      if (op === 'insert_rows') operation = { op: 'insertTableRows', row: cell.row, location: after ? 'after' : 'before', count, ...(filled ? { values: filled } : {}) };
+      else if (remove) operation = { op: 'updateTable', table: cell.table, mutation: { kind: rows ? 'deleteRows' : 'deleteColumns', index, count } };
+      else {
+        const edge = after ? index === size - 1 : index === 0;
+        if (!edge) throw new EditError(`${where}: Word 문서의 표에는 열을 맨 앞(첫 칸에서 where:before)이나 맨 끝(마지막 칸에서 where:after)에만 넣을 수 있어요`);
+        operation = { op: 'updateTable', table: cell.table, mutation: { kind: 'addColumns', location: after ? 'end' : 'start', count } };
+      }
+      const kind = rows ? '행' : '열';
+      const note = remove
+        ? `${cell.name}의 ${index + 1}${kind}부터 ${count}개를 지웠어요`
+        : `${cell.name}의 ${index + 1}${kind} ${after ? (rows ? '아래' : '오른쪽') : (rows ? '위' : '왼쪽')}에 ${kind} ${count}개를 넣었어요`;
+      return { table: cell.table.ref, rows, at: remove ? index : index + (after ? 1 : 0), remove, count, operation, note };
+    });
+    // 같은 표의 같은 줄(행이나 열) 자리를 함께 건드리면 어느 쪽 번호로 읽어야 할지 모호하므로 거절한다.
+    plans.forEach((a, i) => plans.slice(i + 1).forEach((b, k) => {
+      if (a.table !== b.table || a.rows !== b.rows) return;
+      if (a.at < b.at + (b.remove ? b.count : 1) && b.at < a.at + (a.remove ? a.count : 1)) {
+        throw new EditError(`${i + 1}번째와 ${i + k + 2}번째 고치기가 같은 표의 같은 ${a.rows ? '행' : '열'} 자리를 건드려요. 나눠서 보내 주세요`);
+      }
+    }));
+    // 행을 먼저(새 행의 값이 고치기 전 칸 수대로 들어가게), 같은 줄끼리는 뒤쪽부터 바꾼다. 표를 가리키는 값은 문서가 바뀌어도 그대로다.
+    const batches = [...plans].sort((a, b) => Number(b.rows) - Number(a.rows) || b.at - a.at).map((plan) => [plan.operation]);
+    runBatches(batches);
+    return { notes: plans.map((plan) => plan.note), restructured: true };
+  }
+
+  // 여러 묶음을 실행 취소 한 번으로 되돌아가게 잇고, 하나라도 거절되면 앞서 들어간 것까지 되돌린다.
+  function runBatches(batches) {
+    const editor = currentEditor();
+    const group = editor.beginHistoryGroup?.();
+    const run = group ? automation().beginHistoryGroupRun?.(group) : null;
+    let written = 0;
+    let failure = null;
+    try {
+      for (const operations of batches) {
+        const response = run ? run.execute({ operations }) : automation().execute({ operations });
+        const failed = response ? response.results.findIndex((result) => result.status === 'error') : -1;
+        if (!response || failed >= 0) {
+          const error = response?.results[failed].error;
+          if (!error) failure = '편집기가 고치기를 받지 않았어요';
+          else if (error.detail === 'block-required') failure = '본문이나 표의 칸에 하나뿐인 문단은 지울 수 없어요. 글을 비우려면 set_text로 빈 글을 넣어 주세요';
+          else failure = `${error.message}${error.detail ? ` (${error.detail})` : ''}`;
+          break;
+        }
+        if (response.changed) written++;
+      }
+    } finally {
+      run?.finish();
+      group?.end();
+    }
+    if (failure !== null) {
+      for (let i = 0; i < (run ? Math.min(written, 1) : written); i++) editor.exec({ type: 'undo' });
+      throw new EditError(`고치지 못해서 아무것도 바꾸지 않았어요: ${failure}`);
+    }
+    outline = null;
+  }
+
   function edit(edits) {
     if (!Array.isArray(edits) || edits.length === 0) throw new EditError('edits에 고칠 것을 하나 이상 적어 주세요');
+    const tables = edits.filter((e) => TABLE_OPS.has(String(e?.op ?? ''))).length;
+    if (tables > 0 && tables < edits.length) {
+      throw new EditError('표의 행·열을 넣거나 지우는 고치기(insert_rows 등)는 문단 번호를 바꾸므로 다른 고치기와 나눠서 보내 주세요');
+    }
+    if (tables > 0) return tableEdits(edits);
     const { list, body } = paragraphs();
     const cache = new Map();
     const textOf = (number) => {
@@ -240,7 +347,7 @@ export function createDocumentAccess(currentEditor) {
           break;
         }
         default:
-          throw new EditError(`${where}: Word 문서에서 쓸 수 있는 op는 replace, set_text, insert, delete, format이에요`);
+          throw new EditError(`${where}: Word 문서에서 쓸 수 있는 op는 replace, set_text, insert, delete, format과 표의 insert_rows, delete_rows, insert_columns, delete_columns예요`);
       }
     });
 
@@ -292,35 +399,7 @@ export function createDocumentAccess(currentEditor) {
     // 문서 맨 앞·맨 끝에 넣는 것은 넣을 때마다 맨 앞·맨 끝이 바뀌므로 순서가 반대다.
     spread([...pick('before', true, true), ...pick('after', true, false)].map(insertOf));
 
-    const editor = currentEditor();
-    const group = editor.beginHistoryGroup?.();
-    // 여러 묶음을 실행 취소 한 번으로 되돌아가게 잇는다.
-    const run = group ? automation().beginHistoryGroupRun?.(group) : null;
-    let written = 0;
-    let failure = null;
-    try {
-      for (const operations of batches) {
-        const response = run ? run.execute({ operations }) : automation().execute({ operations });
-        const failed = response ? response.results.findIndex((result) => result.status === 'error') : -1;
-        if (!response || failed >= 0) {
-          const error = response?.results[failed].error;
-          if (!error) failure = '편집기가 고치기를 받지 않았어요';
-          else if (error.detail === 'block-required') failure = '본문이나 표의 칸에 하나뿐인 문단은 지울 수 없어요. 글을 비우려면 set_text로 빈 글을 넣어 주세요';
-          else failure = `${error.message}${error.detail ? ` (${error.detail})` : ''}`;
-          break;
-        }
-        if (response.changed) written++;
-      }
-    } finally {
-      run?.finish();
-      group?.end();
-    }
-    if (failure !== null) {
-      // 앞 묶음이 이미 들어갔으면 되돌려서, 하나라도 거절되면 아무것도 바뀌지 않게 한다.
-      for (let i = 0; i < (run ? Math.min(written, 1) : written); i++) editor.exec({ type: 'undo' });
-      throw new EditError(`고치지 못해서 아무것도 바꾸지 않았어요: ${failure}`);
-    }
-    outline = null;
+    runBatches(batches);
     return { notes, restructured };
   }
 

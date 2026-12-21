@@ -37,6 +37,8 @@ internal static class DocumentTools
             "문서(한글·Word·텍스트) op: replace{find,with,ref?,all?} 글자 찾아 바꾸기(여러 군데면 all이나 ref 필요), set_text{ref,text} 문단 글 바꾸기, " +
             "insert{ref?,where?:before|after,text} 문단 넣기(ref 없으면 맨 끝), delete{ref} 문단 지우기, " +
             "format{ref,find?,bold?,italic?,underline?,strike?,size?,color?,font?,align?} 서식 바꾸기(한글·Word만, find를 주면 문단 안 그 글자만). " +
+            "한글·Word 문서의 표 행·열(ref는 그 표 칸 안 문단, 다른 op와 나눠 보내기): insert_rows{ref,where?:before|after 기본 after,count?,values? 새 행들의 칸 값 [[..]]}, delete_rows{ref,count?}, " +
+            "insert_columns{ref,where?,count?}(Word는 표 맨 앞·맨 끝만), delete_columns{ref,count?}. 한글은 본문에 놓인 표만 됩니다. " +
             "표(CSV·엑셀) op는 적힌 순서대로 적용: set_cells{cell,values|value,sheet?}, replace{find,with,all?,sheet?}, " +
             "insert_rows·delete_rows{row,count?,sheet?}, insert_columns·delete_columns{column,count?,sheet?}. " +
             "엑셀만: format{range,bold?,italic?,underline?,strike?,size?,font?,color?,fill?,align?,vertical?,wrap?,number_format? 예 #,##0,border?:all|outside|top|bottom|left|right|none,clear?,sheet?}, " +

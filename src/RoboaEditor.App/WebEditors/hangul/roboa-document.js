@@ -15,6 +15,8 @@ const REF = /^p(\d+)((?:\.(?:t\d+\.r\d+c\d+|b\d+)\.p\d+)*)$/i;
 const STEP = /\.(?:t(\d+)\.r(\d+)c(\d+)|b(\d+))\.p(\d+)/gi;
 const MAX_CELL_CONTROLS = 8;
 const ALIGN = { left: 'left', center: 'center', right: 'right', justify: 'justify' };
+const TABLE_OPS = new Set(['insert_rows', 'delete_rows', 'insert_columns', 'delete_columns']);
+const MAX_TABLE_COUNT = 100;
 
 class EditError extends Error {}
 
@@ -341,7 +343,7 @@ export function connectDocument(frame) {
           break;
         }
         default:
-          throw new EditError(`${where}: 한글 문서에서 쓸 수 있는 op는 replace, set_text, insert, delete, format이에요`);
+          throw new EditError(`${where}: 한글 문서에서 쓸 수 있는 op는 replace, set_text, insert, delete, format과 표의 insert_rows, delete_rows, insert_columns, delete_columns예요`);
       }
     });
 
@@ -441,6 +443,17 @@ export function connectDocument(frame) {
     }
   }
 
+  // 여러 고치기를 엔진의 묶음(beginBatch·endBatch) 안에서 한다. 엔진은 묶음이 끝날 때 한 번만 다시 배치한다.
+  function inBatch(doc, work) {
+    if (typeof doc.beginBatch !== 'function' || typeof doc.endBatch !== 'function') return work();
+    doc.beginBatch();
+    try {
+      return work();
+    } finally {
+      doc.endBatch();
+    }
+  }
+
   // 문서의 뒤쪽 문단부터 고쳐야 앞쪽 문단의 번호가 밀리지 않는다.
   function order(a, b) {
     if (a.loc.sec !== b.loc.sec) return b.loc.sec - a.loc.sec;
@@ -457,9 +470,138 @@ export function connectDocument(frame) {
     return 0;
   }
 
+  // ---- 표의 행·열 고치기
+  //
+  // ref는 표 칸 안의 문단이고, 그 칸이 든 행·열을 기준으로 넣거나 지운다. 모든 ref는 고치기 전 문서로 풀어 두고,
+  // 뒤쪽 행·열부터 바꿔서 앞쪽 번호가 밀리지 않게 한다(tableOrder). 편집기는 본문에 놓인 표만 행·열을 바꾸게 해 준다.
+
+  function tableCount(edit, where, values) {
+    const count = edit.count === undefined ? Math.max(1, values?.length ?? 1) : Number(edit.count);
+    if (!Number.isInteger(count) || count < 1 || count > MAX_TABLE_COUNT) throw new EditError(`${where}: count는 1~${MAX_TABLE_COUNT}이어야 해요`);
+    return count;
+  }
+
+  function rowValues(edit, where, cols) {
+    if (edit.values === undefined) return null;
+    const rows = Array.isArray(edit.values) && edit.values.every((row) => !Array.isArray(row)) ? [edit.values] : edit.values;
+    if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw new EditError(`${where}: values는 행들의 배열이어야 해요(예: [["가", "나"]])`);
+    if (rows.some((row) => row.length > cols)) throw new EditError(`${where}: 표가 ${cols}열인데 values의 한 행에 그보다 많은 값이 있어요`);
+    const text = rows.map((row) => row.map((value) => String(value ?? '').replace(/\r\n?/g, '\n')));
+    if (text.flat().some((value) => /[\u0000-\u0008\u000b-\u001f]/.test(value))) throw new EditError(`${where}: values에 쓸 수 없는 제어 글자가 있어요`);
+    return text;
+  }
+
+  function planTable(doc, edits) {
+    const layout = sections(doc);
+    const plans = edits.map((edit, number) => {
+      const op = String(edit?.op ?? '');
+      const where = `${number + 1}번째 고치기(${op})`;
+      if (edit.ref === undefined || edit.ref === null) throw new EditError(`${where}: 표 칸 안 문단의 ref(p3.t1.r2c1.p1 등)가 필요해요`);
+      const loc = resolve(doc, layout, edit.ref, where);
+      if (!inCell(loc)) throw new EditError(`${where}: ${edit.ref}는 표 칸 안의 문단이 아니에요. p3.t1.r2c1.p1처럼 칸 안 문단의 ref를 주세요`);
+      if (loc.path.length > 1) throw new EditError(`${where}: 표 안에 든 표는 행·열을 바꿀 수 없어요`);
+      const { controlIndex, cellIndex } = loc.path[0];
+      const table = containersIn(doc, { sec: loc.sec, para: loc.para, path: [] }).find((c) => c.control === controlIndex);
+      const cell = table?.kind === 'table' ? table.cells.find((c) => c.cell === cellIndex) : null;
+      if (!cell) throw new EditError(`${where}: ${edit.ref}는 글상자 안의 문단이에요. 표 칸 안 문단의 ref를 주세요`);
+      const rows = op.endsWith('_rows');
+      if (edit.values !== undefined && op !== 'insert_rows') throw new EditError(`${where}: values는 insert_rows에만 쓸 수 있어요`);
+      const values = op === 'insert_rows' ? rowValues(edit, where, table.cols) : null;
+      const count = tableCount(edit, where, values);
+      const size = rows ? table.rows : table.cols;
+      const index = rows ? cell.row : cell.col;
+      const remove = op.startsWith('delete');
+      if (remove && index + count > size) throw new EditError(`${where}: ${index + 1}번째부터 ${count}개를 지우려는데 표는 ${size}${rows ? '행' : '열'}이에요`);
+      if (remove && count >= size) throw new EditError(`${where}: 표의 ${rows ? '행' : '열'}을 모두 지울 수는 없어요`);
+      if (values && values.length > count) throw new EditError(`${where}: 넣을 행이 ${count}개인데 values는 ${values.length}행이에요`);
+      const after = edit.where !== 'before';
+      // 바꾸는 자리: 지우기는 지울 첫 번호, 넣기는 넣은 행·열이 들어가는 번호.
+      const at = remove ? index : index + (after ? 1 : 0);
+      const ref = `p${layout.list[loc.sec].start + loc.para + 1}.t${controlIndex + 1}`;
+      const kind = rows ? '행' : '열';
+      const note = remove
+        ? `${ref} 표의 ${index + 1}${kind}부터 ${count}개를 지웠어요`
+        : `${ref} 표의 ${index + 1}${kind} ${after ? (rows ? '아래' : '오른쪽') : (rows ? '위' : '왼쪽')}에 ${kind} ${count}개를 넣었어요`;
+      return { op, sec: loc.sec, para: loc.para, control: controlIndex, rows, remove, index, at, count, after, values, ref, note };
+    });
+    // 같은 표의 같은 줄(행이나 열)에서 겹치는 고치기는 어느 쪽 번호로 읽어야 할지 모호하므로 거절한다.
+    for (let i = 0; i < plans.length; i++) {
+      for (let j = i + 1; j < plans.length; j++) {
+        const [a, b] = [plans[i], plans[j]];
+        if (a.sec !== b.sec || a.para !== b.para || a.control !== b.control || a.rows !== b.rows) continue;
+        const span = (p) => (p.remove ? [p.at, p.at + p.count] : [p.at, p.at]);
+        const [[a0, a1], [b0, b1]] = [span(a), span(b)];
+        if (a0 < b1 + (b.remove ? 0 : 1) && b0 < a1 + (a.remove ? 0 : 1)) {
+          throw new EditError(`${a.ref} 표에서 ${i + 1}번째와 ${j + 1}번째 고치기가 같은 ${a.rows ? '행' : '열'} 자리를 건드려요. 나눠서 보내 주세요`);
+        }
+      }
+    }
+    return plans;
+  }
+
+  // 칸 하나의 첫 문단 글을 바꾼다.
+  function setCellText(doc, sec, para, path, text) {
+    const at = JSON.stringify(path);
+    const count = doc.getCellParagraphLengthByPath(sec, para, at);
+    if (count > 0) call(doc.deleteTextInCellByPath(sec, para, at, 0, count));
+    if (text.length > 0) call(doc.insertTextInCellByPath(sec, para, at, 0, text));
+  }
+
+  function fillRows(doc, plan) {
+    const first = JSON.stringify([{ controlIndex: plan.control, cellIndex: 0, cellParaIndex: 0 }]);
+    const size = JSON.parse(doc.getTableDimensionsByPath(plan.sec, plan.para, first));
+    for (let cell = 0; cell < size.cellCount; cell++) {
+      const path = [{ controlIndex: plan.control, cellIndex: cell, cellParaIndex: 0 }];
+      const info = JSON.parse(doc.getCellInfoByPath(plan.sec, plan.para, JSON.stringify(path)));
+      const values = plan.values[info.row - plan.at];
+      if (values && info.col < values.length) setCellText(doc, plan.sec, plan.para, path, values[info.col]);
+    }
+  }
+
+  function applyTable(doc, plan) {
+    const { sec, para, control } = plan;
+    for (let i = 0; i < plan.count; i++) {
+      if (plan.remove) call(plan.rows ? doc.deleteTableRow(sec, para, control, plan.index) : doc.deleteTableColumn(sec, para, control, plan.index));
+      else call(plan.rows ? doc.insertTableRow(sec, para, control, plan.index, plan.after) : doc.insertTableColumn(sec, para, control, plan.index, plan.after));
+    }
+    if (plan.values) fillRows(doc, plan);
+  }
+
+  // 문서의 뒤쪽 표부터, 같은 표에서는 행을 먼저(새 행의 값이 고치기 전 열 번호대로 들어가게) 뒤쪽부터 바꾼다.
+  const tableOrder = (a, b) => b.sec - a.sec || b.para - a.para || b.control - a.control || Number(b.rows) - Number(a.rows) || b.at - a.at;
+
+  async function editTables(facade, edits) {
+    const plans = facade.read((doc) => planTable(doc, edits));
+    let failed = null;
+    try {
+      facade.transaction('edit-table', (tx) => {
+        const doc = tx.doc();
+        inBatch(doc, () => {
+          for (const plan of [...plans].sort(tableOrder)) {
+            try {
+              applyTable(doc, plan);
+            } catch (error) {
+              failed = `${plan.ref} 표를 고치지 못해서 아무것도 바꾸지 않았어요: ${error?.message ?? error}`;
+              throw error;
+            }
+          }
+        });
+      });
+    } catch (error) {
+      throw new EditError(failed ?? `고치지 못했어요: ${error?.message ?? error}`);
+    }
+    revision++;
+    return { notes: plans.map((plan) => plan.note), restructured: true };
+  }
+
   async function edit(edits) {
     if (!Array.isArray(edits) || edits.length === 0) throw new EditError('edits에 고칠 것을 하나 이상 적어 주세요');
     const facade = await connect();
+    const tables = edits.filter((e) => TABLE_OPS.has(String(e?.op ?? ''))).length;
+    if (tables > 0 && tables < edits.length) {
+      throw new EditError('표의 행·열을 넣거나 지우는 고치기(insert_rows 등)는 칸 번호를 바꾸므로 다른 고치기와 나눠서 보내 주세요');
+    }
+    if (tables > 0) return editTables(facade, edits);
     const planned = facade.read((doc) => build(doc, edits));
     const restructured = planned.plans.some((plan) => plan.remove || plan.before.length > 0 || plan.after.length > 0);
     // 묶음 안에서 하나라도 실패하면 편집기가 문서를 묶음 전으로 되돌린다. 편집기는 이유를 감춰서 여기서 잡아 둔다.
@@ -467,14 +609,16 @@ export function connectDocument(frame) {
     try {
       facade.transaction('edit', (tx) => {
         const doc = tx.doc();
-        for (const plan of planned.plans.sort(order)) {
-          try {
-            apply(doc, plan);
-          } catch (error) {
-            failed = `${plan.ref} 문단을 고치지 못해서 아무것도 바꾸지 않았어요: ${error?.message ?? error}`;
-            throw error;
+        inBatch(doc, () => {
+          for (const plan of planned.plans.sort(order)) {
+            try {
+              apply(doc, plan);
+            } catch (error) {
+              failed = `${plan.ref} 문단을 고치지 못해서 아무것도 바꾸지 않았어요: ${error?.message ?? error}`;
+              throw error;
+            }
           }
-        }
+        });
       });
     } catch (error) {
       throw new EditError(failed ?? `고치지 못했어요: ${error?.message ?? error}`);
