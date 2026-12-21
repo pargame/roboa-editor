@@ -39,13 +39,13 @@ internal static class RhwpTool
     /// <summary>받아 둔 도구의 실행 파일 경로. 아직 받지 않았으면 null.</summary>
     public static string? ReadyExe => Ready ? Exe : null;
 
-    /// <summary>도구가 없으면 백그라운드에서 받아 둔다. 실패해도 알리지 않고, 앱을 켜 둔 동안에는 다시 받으려 하지 않는다.</summary>
-    public static void Prepare()
+    /// <summary>도구가 없으면 백그라운드에서 받아 둔다. 실패해도 알리지 않고, 앱을 켜 둔 동안에는 다시 받으려 하지 않는다. 받기가 끝나면 끝나는 작업을 돌려준다.</summary>
+    public static Task Prepare()
     {
-        if (Ready) return;
+        if (Ready) return Task.CompletedTask;
         lock (PrepareGate)
         {
-            _preparing ??= Task.Run(async () =>
+            return _preparing ??= Task.Run(async () =>
             {
                 try { await EnsureAsync(null, CancellationToken.None); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or HttpRequestException) { }

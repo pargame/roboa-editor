@@ -6,12 +6,13 @@ namespace RoboaEditor.Plugin.Documents;
 
 /// <summary>
 /// 한글 문서(HWP 5.0, HWPX)를 쪽으로 나눠 그린다. 받아 둔 rhwp가 있으면 rhwp가 한글처럼 쪽을 나눠 그린 PDF를 보여 주고,
-/// 없거나 실패하면 문서를 직접 읽어 WPF로 쪽을 나눈다. 직접 그릴 때는 수식·도형을 빼고 쪽 경계와 글꼴이 원본과 다를 수 있으며,
-/// 그동안 rhwp를 백그라운드에서 받아 두어 다음에 열 때부터 쓴다.
+/// 아직 받지 않았으면 처음 열 때 받기를 잠깐 기다린다. 받지 못했거나 그리지 못하면 문서를 직접 읽어 WPF로 쪽을 나누는데,
+/// 이때는 수식·도형을 빼고 쪽 경계와 글꼴이 원본과 다를 수 있다.
 /// </summary>
 public sealed class HwpRenderer : IDocumentRenderer
 {
     private static readonly TimeSpan RhwpTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DownloadWait = TimeSpan.FromSeconds(30);
 
     public string Name => "한글 문서 읽기";
 
@@ -24,8 +25,9 @@ public sealed class HwpRenderer : IDocumentRenderer
     {
         if (UseRhwp)
         {
+            // 받는 중이면 끝나기를 기다린다. 오래 걸리면 이번에는 직접 그리고 받기는 뒤에서 이어 간다.
+            if (RhwpTool.ReadyExe is null) RhwpTool.Prepare().Wait(DownloadWait);
             if (RhwpTool.ReadyExe is { } tool && RenderWithRhwp(tool, path) is { } pdf) return PdfPages.Open(pdf);
-            RhwpTool.Prepare();
         }
         var sections = Path.GetExtension(path).Equals(".hwpx", StringComparison.OrdinalIgnoreCase)
             ? HwpxReader.Read(path)
