@@ -109,6 +109,7 @@ public partial class App : Application
         RegisterQuietly(_plugins);
         _ = Task.Run(Updater.RemoveOldExtractions);
         _ = Task.Run(Updater.RemoveReplacedExecutables);
+        if (Updater.IsBundled) DesktopIcon.RestoreInBackground();
     }
 
     /// <summary>
@@ -203,6 +204,7 @@ public partial class App : Application
     {
         _instance?.Dispose();
         _plugins?.Dispose();
+        if (Updater.IsBundled) DesktopIcon.Remember();
         base.OnExit(e);
     }
 
