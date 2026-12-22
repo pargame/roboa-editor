@@ -852,7 +852,7 @@
                   [
                     "문서 · 한글 (2)",
                     ".hwp, .hwpx",
-                    "RoboaEditor.Plugin.Documents (HwpRenderer: rhwp 0.9.2 또는 직접 읽기) · 웹 편집기(rhwp-studio 0.9.0)"
+                    "RoboaEditor.Plugin.Documents (HwpRenderer: rhwp 0.9.2 또는 직접 읽기) · 웹 편집기(rhwp-studio 0.9.2)"
                   ],
                   [
                     "문서 · Word (3)",
@@ -1008,7 +1008,7 @@
                   "scripts/fetch-hangul-editor.ps1"
                 ],
                 "body": [
-                  "한글 문서(.hwp, .hwpx)는 열면 WebView2의 rhwp-studio(0.9.0) 편집기로 보이지만, 인쇄·다른 형식으로 저장·도장 넣기와 편집기를 띄우지 못할 때 쓰는 쪽 보기는 HwpRenderer가 맡는다. 받아 둔 rhwp 명령줄 도구(0.9.2)가 있으면 'export-pdf --backend direct --json'으로 임시 PDF를 만든 뒤 Windows PDF 엔진으로 그려 수식과 도형까지 원본에 가깝게 보여 준다.",
+                  "한글 문서(.hwp, .hwpx)는 열면 WebView2의 rhwp-studio(0.9.2) 편집기로 보이지만, 인쇄·다른 형식으로 저장·도장 넣기와 편집기를 띄우지 못할 때 쓰는 쪽 보기는 HwpRenderer가 맡는다. 받아 둔 rhwp 명령줄 도구(0.9.2)가 있으면 'export-pdf --backend direct --json'으로 임시 PDF를 만든 뒤 Windows PDF 엔진으로 그려 수식과 도형까지 원본에 가깝게 보여 준다.",
                   "rhwp 도구가 아직 없으면 처음 열 때 GitHub 릴리스에서 내려받기를 30초까지 기다린다. 받은 zip은 코드에 고정된 SHA-256 해시와 대조해 맞을 때만 %LOCALAPPDATA%\\<앱 이름>\\Tools\\rhwp-0.9.2에 풀고 이전 버전 폴더는 지운다. 30초 안에 끝나지 않았거나 받기·변환에 실패하면 이번에는 직접 읽기로 열고, 받기는 백그라운드에서 이어 가 완료된 뒤 다음 열기부터 rhwp를 쓴다.",
                   "직접 읽기(HwpReader·HwpxReader)는 한글 프로그램 없이 파일을 해석해 WPF FlowDocument(LaidOutDocument)로 쪽을 나눈다. 글자 모양(글꼴·크기·굵게·기울임·밑줄·취소선·색·첨자), 문단 모양(정렬·여백·들여쓰기·줄 간격), 개요·문단 번호·글머리표, 표(셀 합치기·테두리·배경색·캡션), 그림, 글상자의 글, 띄운 표·그림·글상자의 자리, 쪽 크기·방향·여백, 다단, 머리말·꼬리말(홀짝 쪽 구분), 쪽 번호, 각주·미주를 보여 주며, HWPX에서는 쪽 배경도 읽는다.",
                   "직접 읽기는 줄 바꿈과 쪽 나누기를 WPF가 다시 계산하므로 원본과 쪽 경계가 다를 수 있다. 설치되지 않은 한컴 글꼴은 이름에 명조·바탕·궁서·Serif가 들어 있으면 바탕(Batang, Malgun Gothic), 아니면 맑은 고딕(Malgun Gothic)으로 대체한다. 각주는 구역 끝에, 미주는 문서 끝에 모아 보여 주며 수식과 도형 모양은 그리지 않는다. HWP 5.0에서 암호가 걸렸거나 배포용으로 저장한 문서는 열지 않는다."
@@ -1020,7 +1020,7 @@
                   ],
                   [
                     "웹 편집기 버전",
-                    "rhwp-studio 0.9.0 (@rhwp/editor 0.9.2)"
+                    "rhwp-studio 0.9.2 (@rhwp/editor 0.9.2)"
                   ],
                   [
                     "대기·실행 제한",
@@ -1341,7 +1341,7 @@
               ],
               [
                 "Ctrl+S 분기",
-                "EditedFile 있고 도장 모드 아닐 때 저장(Ctrl+Shift+S 다른 이름 저장), 아니면 다른 형식으로 저장 메뉴"
+                "도장 패널이 열려 있으면 도장 찍은 파일로 저장, EditedFile이 있으면 저장(Ctrl+Shift+S 다른 이름 저장), 아니면 다른 형식으로 저장 메뉴"
               ],
               [
                 "웹 편집기 전달 키",
@@ -1412,7 +1412,7 @@
                   ],
                   [
                     "단축키",
-                    "Ctrl+S 저장, Ctrl+Shift+S 다른 이름으로 저장 (고치는 내용이 없으면 Ctrl+S는 다른 형식으로 저장 메뉴)"
+                    "Ctrl+S 저장, Ctrl+Shift+S 다른 이름으로 저장 (도장을 넣는 중에는 Ctrl+S가 도장 찍은 파일로 저장, 고치는 내용이 없으면 다른 형식으로 저장 메뉴)"
                   ],
                   [
                     "저장 완료 후처리",
@@ -1529,7 +1529,7 @@
                 "body": [
                   "앱은 확장자를 코드에 고정하지 않고 실행 폴더의 editors\\<이름>\\editor.json을 읽어 WebEditor 목록을 만든다(WebEditor.Load). 각 manifest는 편집기 이름(name), 진입 HTML(entry), 지원하는 확장자와 저장 형식 짝(formats), 허용 호스트(allowedHosts)를 적는다.",
                   "문서를 열 때 WebEditor.Find(path)가 확장자에 맞는 편집기를 찾고 WebView2를 쓸 수 있으면 ViewerPane.WebEditor.cs가 편집기 화면을 띄운다. Ctrl+S, 창 메뉴의 저장, 편집기 안의 저장으로 SaveWebEditorAsync가 돌면 현재 편집기 문서를 원래 확장자의 형식(.hwp는 hwp, .hwpx는 hwpx, .docx는 docx)으로 꺼내 AtomicFile.Write로 저장한 뒤, 인쇄·변환·도장이 최신 내용을 쓰도록 쪽 보기(_document)도 ReloadDocumentAsync로 다시 연다.",
-                  "고친 내용이 있으면 탭 이름과 작업 표시줄의 창 이름에 *가 붙고, 저장하지 않고 다른 파일로 넘어가거나 탭을 닫으면 저장할지 묻는다. 인쇄와 다른 형식으로 저장은 디스크에 저장된 파일로 수행하므로, 편집기에 미저장 변경이 있으면 SavedFirst가 먼저 저장할지 묻는다. 도장을 넣는 동안에는 UpdateWebEditorSurface가 쪽 보기로 전환하고, 도장 패널을 닫으면 편집기로 돌아온다."
+                  "고친 내용이 있으면 탭 이름과 작업 표시줄의 창 이름에 *가 붙고, 저장하지 않고 다른 파일로 넘어가거나 탭을 닫으면 저장할지 묻는다. 인쇄, 다른 형식으로 저장, 도장 넣기는 디스크에 저장된 파일로 수행하므로, 편집기에 미저장 변경이 있으면 SavedFirst가 먼저 저장할지 묻는다. 도장을 넣는 동안에는 UpdateWebEditorSurface가 쪽 보기로 전환하고, 도장 패널을 닫으면 편집기로 돌아온다."
                 ],
                 "facts": [
                   [
@@ -1567,12 +1567,12 @@
                 "body": [
                   "한글 편집기는 rhwp-studio 빌드를 그대로 쓰고, 연결 페이지 roboa-host.html이 @rhwp/editor(roboa-editor-bridge/index.js)의 createEditor('#editor', { studioUrl: '/viewer.html' })로 iframe 안에 편집기를 띄운다. 파일 열기·저장·인쇄는 앱이 맡으므로, 새로 만들기·열기·다른 이름으로 저장·인쇄·최근 파일 메뉴는 CSS로 숨기고 file:save 클릭만 가로채 Ctrl+S 키 메시지로 앱에 넘긴다.",
                   "고친 내용 여부는 rhwp-studio가 미저장 변경이 있을 때 beforeunload 이벤트를 막는 동작을 이용한다. 키·입력·붙여넣기·마우스 업·조합 종료 뒤 250ms 지연을 두어(그리고 2초 주기로) cancelable한 beforeunload 이벤트를 iframe window에 보내 defaultPrevented 값이 바뀔 때만 dirty 메시지를 보낸다.",
-                  "편집기 본체는 저장소에 넣지 않는다. 빌드할 때 vendor\\editors\\hangul\\viewer.html이 없으면 RoboaEditor.App.csproj의 FetchWebEditors 타깃이 scripts/fetch-hangul-editor.ps1을 실행해 rhwp Chrome 확장 zip, npm @rhwp/editor tgz, LICENSE를 내려받고 고정된 SHA-256 해시를 대조한다. 브라우저 확장 전용 파일(manifest.json, background.js, content-script.*, options.*, _locales, sw\\, wasm\\)은 빼고 풀며, 빌드·게시 시 WebEditors\\hangul\\과 합쳐 editors\\hangul\\에 넣는다. 버전을 바꿀 때는 스크립트의 URL·SHA-256을 고치고 vendor\\editors\\hangul\\을 지운 뒤 다시 빌드한다."
+                  "편집기 본체는 저장소에 넣지 않고, 빌드할 때 RoboaEditor.App.csproj의 BundleHangulEditor 타깃이 scripts/fetch-hangul-editor.ps1로 만든다. rhwp가 이 버전의 묶은 편집기를 따로 내놓지 않으므로, 고정한 커밋의 소스 가운데 필요한 폴더만 git으로 받고, 엔진(wasm)은 npm의 @rhwp/core에서 가져와 rhwp Chrome 확장과 같은 설정으로 묶는다. npm 꾸러미는 SHA-256을 대조한다. 버전을 바꿀 때는 스크립트의 버전·커밋·SHA-256을 고치면 다음 빌드가 다시 묶으며, RhwpTool의 버전도 함께 맞춘다."
                 ],
                 "facts": [
                   [
                     "고정 버전",
-                    "rhwp-studio 0.9.0 (rhwp-chrome-0.9.0.zip), @rhwp/editor 0.9.2"
+                    "rhwp-studio, @rhwp/core, @rhwp/editor 모두 0.9.2 (한글 쪽을 그리는 rhwp 도구와 같은 버전)"
                   ],
                   [
                     "숨기는 명령",
@@ -2870,7 +2870,7 @@
                 "body": [
                   "원본 파일은 저장할 때만 건드린다. 저장하지 않은 채 다른 사진으로 넘어가거나 탭·창을 닫으면 먼저 저장할지 묻는다.",
                   "\"저장\"(Ctrl+S)은 미리 보던 색 보정·기울기를 적용한 뒤 원본에 덮어쓸지(\"원본에 덮어쓰기\" / \"새 파일로 저장\") 한 번 묻고, 한 번 덮어쓰기나 저장 경로가 확정되면 같은 파일에 다시 저장할 때는 묻지 않는다. \"다른 이름으로\"(Ctrl+Shift+S)는 원본 옆에 \"이름-편집\" 새 파일 이름을 제안해 저장 창을 열며(붙여 넣은 임시 사진은 사진 폴더를 제안한다), 새 파일로 저장하면 탭이 그 파일을 이어서 고친다.",
-                  "저장할 수 있는 형식은 JPG·PNG·BMP·TIFF(Zip 압축)다. HEIC·WebP처럼 쓸 수 없는 형식으로 연 사진이나, 투명도를 담지 못하는 형식(JPG·BMP)에서 배경 지우기·통째로 돌리기 등으로 투명한 곳이 생긴 사진은 덮어쓰지 않고 새 파일로 저장하게 한다. JPG나 BMP로 쓸 때 투명한 영역이 있으면 검게 변하지 않도록 ImageFiles.FlattenOnWhite로 흰 바탕에 합친다.",
+                  "저장할 수 있는 형식은 JPG·PNG·BMP·TIFF(Zip 압축)다. HEIC·WebP처럼 쓸 수 없는 형식으로 연 사진이나, 투명도를 담지 못하는 형식(JPG·BMP)에서 배경 지우기·통째로 돌리기 등으로 투명한 곳이 생긴 사진은 덮어쓰지 않고 새 파일로 저장하게 하며, 이때 PNG 이름을 제안한다. JPG나 BMP로 쓸 때 투명한 영역이 있으면 검게 변하지 않도록 ImageFiles.FlattenOnWhite로 흰 바탕에 합친다.",
                   "JPG에서 JPG로 저장할 때는 찍은 날짜·위치 같은 EXIF 메타데이터(BitmapMetadata)를 원본에서 옮겨 담고, 이미 방향을 바로 세운 픽셀이므로 Orientation은 1로 맞춘다. 파일 쓰기는 같은 폴더의 임시 파일(.tmp)에 다 쓴 뒤 File.Move로 바꿔 끼워 도중에 실패해도 기존 파일이 깨지지 않는다."
                 ],
                 "facts": [
@@ -3139,7 +3139,7 @@
                   0
                 ],
                 "body": [
-                  "도장은 원본 파일을 건드리지 않는다. 패널의 저장 단추나 \"다른 형식으로 저장\" 목록의 \"도장 찍은 …\" 항목을 누르면 지금 도장 상태를 사본으로 떠 둔 뒤(저장하는 동안 도장을 옮겨도 결과가 바뀌지 않게) 새 파일로 저장한다.",
+                  "도장은 원본 파일을 건드리지 않는다. 패널의 저장 단추나 Ctrl+S, \"다른 형식으로 저장\" 목록의 \"도장 찍은 …\" 항목을 누르면 지금 도장 상태를 사본으로 떠 둔 뒤(저장하는 동안 도장을 옮겨도 결과가 바뀌지 않게) 새 파일로 저장한다.",
                   "문서는 원본을 문서 플러그인으로 따로 열어 쪽마다 문서 PDF 변환과 같은 배율(2배·192dpi, 긴 변 최대 8,000픽셀)로 그린 뒤, 해당 쪽의 도장을 StampImaging.Compose로 합치고 JPEG(품질 92)로 인코딩해 PdfWriter로 \"이름-도장.pdf\"를 쓴다. 쪽 전체가 그림으로 들어가므로 이 PDF의 글자도 고르거나 찾을 수 없다. 사진은 도장을 합친 그림을 PNG·JPG·PDF 중 고른 형식(\"이름-도장.png\" 기본 제안)으로 저장한다.",
                   "도장을 넣고 저장하지 않은 채 다른 파일로 넘어가거나 탭·창을 닫거나 사진 고치기를 열면 EditedStamp가 저장할지 묻고, 저장을 고르면 저장이 끝난 뒤 넘어가거나 닫는다."
                 ],
@@ -3188,7 +3188,7 @@
             ],
             "body": [
               "문서나 사진을 보면서 창 메뉴의 \"도장·서명·로고 넣기\"를 누르면 오른쪽에 도장 패널이 열리고, 한 번 더 누르면 닫힌다. 글 고치기 중에는 메뉴에 나오지 않는다.",
-              "웹 편집기(한글·Word)나 마크다운 이어 보기로 보던 문서는 도장을 넣는 동안 쪽 보기로 바뀌었다가 패널을 닫으면 돌아온다. 움직이는 GIF는 지금 장면에 찍을 수 있게 재생을 멈추고, 사진 고치기 패널이 열려 있었으면 보류 중인 보정을 적용한 뒤 사진 고치기 패널을 닫는다.",
+              "웹 편집기(한글·Word)나 마크다운 이어 보기로 보던 문서는 도장을 넣는 동안 쪽 보기로 바뀌었다가 패널을 닫으면 돌아온다. 움직이는 GIF는 지금 장면에 찍을 수 있게 재생을 멈추고, 사진 고치기 패널이 열려 있었으면 보류 중인 보정을 적용한 뒤 사진 고치기 패널을 닫는다. 도장은 저장된 파일에 찍으므로, 한글·Word 편집기에 저장하지 않은 내용이 있으면 패널을 열기 전에 먼저 저장할지 묻는다(SavedFirst).",
               "패널의 \"그림 추가\"로 도장·서명·로고 그림을 등록해 두고 눌러 놓거나, 문서를 보는 중·도장 패널이 열려 있을 때 그림 파일을 창에 끌어다 놓으면 파일을 여는 대신 도장으로 바로 놓고 목록에도 넣는다."
             ],
             "facts": [
@@ -3376,7 +3376,7 @@
               }
             ],
             "body": [
-              "메뉴의 \"다른 형식으로 저장\"을 누르면 메뉴 단추 위에 지금 보는 파일에 맞는 변환 항목만 펼쳐진다. 직접 저장할 편집 대상(EditedFile)이 없는 파일(동영상, 편집 중이 아닌 사진, 쪽 보기 문서)에서는 Ctrl+S로도 이 메뉴를 연다. 한글·Word 편집기나 사진 고치기 중, 붙여 넣은 사진처럼 직접 저장할 대상이 있으면 Ctrl+S는 파일 저장이고 이 목록은 메뉴로만 연다(단, 도장 패널이 열려 있으면 Ctrl+S도 이 메뉴를 연다).",
+              "메뉴의 \"다른 형식으로 저장\"을 누르면 메뉴 단추 위에 지금 보는 파일에 맞는 변환 항목만 펼쳐진다. 직접 저장할 편집 대상(EditedFile)이 없는 파일(동영상, 편집 중이 아닌 사진, 쪽 보기 문서)에서는 Ctrl+S로도 이 메뉴를 연다. 한글·Word 편집기나 사진 고치기 중, 붙여 넣은 사진처럼 직접 저장할 대상이 있으면 Ctrl+S는 파일 저장이고 이 목록은 메뉴로만 연다. 도장 패널이 열려 있으면 Ctrl+S는 도장 찍은 파일로 저장한다.",
               "변환은 디스크에 저장된 파일을 기준으로 한다. 한글·Word 편집기에 저장하지 않은 수정이 있으면 메뉴를 띄우기 전에 먼저 저장할지 묻고(SavedFirst), 사진 고치기에 미리 보기 중인 색 보정·기울기가 있으면 먼저 사진에 적용한다(PhotoSettled). AI 편집본(_draft), 글 고치기 중(TextEditing), 표(MediaKind.Table)에서는 메뉴에 나오지 않는다.",
               "도장을 얹은 문서나 사진이면 메뉴 맨 위에 \"도장 찍은 PDF로 저장\" 또는 \"도장 찍은 그림 저장\" 항목이 구분선과 함께 먼저 나온다. 모든 변환은 RunConversionAsync를 거쳐 한 번에 하나씩만 돌고, 진행률과 결과는 창 아래 상태 줄에 표시한다."
             ],
@@ -6235,7 +6235,7 @@
             ],
             "body": [
               "사용자별 데이터는 %LOCALAPPDATA%\\<어셈블리 이름>(AppInfo.DataFolder)에 둔다. 실행 파일 이름이 아니라 어셈블리 이름(릴리스 RoboaEditor, 알파 RoboaEditorAlpha)을 기준으로 삼으므로, 받은 실행 파일의 이름을 바꾸거나 다른 폴더로 옮겨도 같은 설정과 데이터를 쓴다.",
-              "알파 판은 처음 실행할 때 자기 데이터 폴더가 비어 있으면 릴리스 폴더(%LOCALAPPDATA%\\RoboaEditor)에서 settings.json과 Stamps\\만 복사해 오며, 원본은 그대로 둔다(AppInfo.CopyReleaseData).",
+              "알파 판은 처음 실행할 때 자기 데이터 폴더가 비어 있으면 릴리스 폴더(%LOCALAPPDATA%\\RoboaEditor)에서 settings.json과 Stamps\\만 복사해 오며, 원본은 그대로 둔다(AppInfo.CopyReleaseData). 설정은 한 번만 읽으므로, 이 복사와 예전 이름의 폴더 옮기기를 마친 뒤에 처음 읽는다.",
               {
                 "head": [
                   "경로",
@@ -6452,7 +6452,7 @@
           {
             "id": "dev-build",
             "title": "빌드와 실행",
-            "sub": ".NET 10 SDK와 Node.js가 필요하다",
+            "sub": ".NET 10 SDK, Node.js, git이 필요하다",
             "source": [
               "src/RoboaEditor.App/RoboaEditor.App.csproj",
               "Directory.Build.props",
@@ -6529,9 +6529,9 @@
                       [
                         "한글 편집기",
                         "scripts/fetch-hangul-editor.ps1",
-                        "rhwp Chrome 확장 zip(rhwp-studio), npm @rhwp/editor, rhwp LICENSE를 고정 버전·SHA-256 검증 후 풀고 확장 전용 파일(sw\\, wasm\\ 등) 제거",
+                        "rhwp 저장소의 고정 커밋에서 필요한 폴더만 git으로 받고, SHA-256을 대조한 npm @rhwp/core(엔진)·@rhwp/editor와 함께 vite로 묶기",
                         "vendor/editors/hangul/",
-                        "스크립트의 버전·SHA-256을 고치고 vendor\\editors\\hangul\\을 지운 뒤 다시 빌드"
+                        "스크립트의 버전·커밋·SHA-256을 고치면 빌드가 자동으로 다시 묶음"
                       ],
                       [
                         "Word 편집기",
@@ -6542,7 +6542,7 @@
                       ]
                     ]
                   },
-                  "RoboaEditor.Plugin.Mpv.csproj는 native\\libmpv-2.dll이 없을 때 FetchLibmpv를, RoboaEditor.App.csproj는 vendor\\editors\\hangul\\viewer.html이나 vendor\\editors\\word\\editor.js가 없을 때 FetchWebEditors를 실행한다. Word 편집기는 본체가 이미 있어도 소스가 더 새로우면 BundleWordEditor가 다시 묶는다.",
+                  "RoboaEditor.Plugin.Mpv.csproj는 native\\libmpv-2.dll이 없을 때 FetchLibmpv를, RoboaEditor.App.csproj는 웹 편집기 본체가 없거나 묶는 스크립트(한글)·소스(Word)가 본체보다 새로울 때 BundleHangulEditor와 BundleWordEditor를 실행한다.",
                   {
                     "code": "powershell -ExecutionPolicy Bypass -File scripts/fetch-libmpv.ps1 -Destination plugins/RoboaEditor.Plugin.Mpv/native -Tag <릴리스 태그>",
                     "lang": "powershell"
@@ -6589,13 +6589,13 @@
               }
             ],
             "body": [
-              "저장소를 빌드하려면 .NET 10 SDK와 Node.js(npm)가 필요하다. .NET 10 SDK는 C#·WPF 앱과 플러그인을 빌드하고, Node.js는 처음 빌드하거나 소스를 바꿨을 때 web/word-editor/의 Word 웹 편집기를 묶는 데 쓴다.",
+              "저장소를 빌드하려면 .NET 10 SDK, Node.js(npm), git이 필요하다. .NET 10 SDK는 C#·WPF 앱과 플러그인을 빌드하고, Node.js는 처음 빌드하거나 소스를 바꿨을 때 한글·Word 웹 편집기를 묶는 데, git은 한글 편집기의 소스를 받는 데 쓴다.",
               "빌드하면 필요한 외부 본체(libmpv, 한글·Word 웹 편집기)를 자동으로 받거나 묶고, plugins/ 아래 프로젝트의 출력을 앱 출력의 plugins\\ 폴더로 모은다. 실행과 격리 시험은 실행하기, 자동 준비 스크립트는 처음 빌드할 때 받는 것, 플러그인 수집 규칙은 플러그인 함께 넣기에 있다."
             ],
             "facts": [
               [
                 "필수 도구",
-                ".NET 10 SDK, Node.js(npm), Windows PowerShell"
+                ".NET 10 SDK, Node.js(npm), git, Windows PowerShell"
               ],
               [
                 "빌드 명령",

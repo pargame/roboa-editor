@@ -101,19 +101,18 @@
   </Target>
 
   <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 받아 오는 편집기 본체(vendor\editors\<이름>\)를
-       앱의 editors\<이름>\ 한 폴더에 모은다. 본체가 없으면 처음 빌드할 때 scripts\fetch-<이름>-editor.ps1로 받거나 묶는다. -->
+       앱의 editors\<이름>\ 한 폴더에 모은다. 본체는 처음 빌드할 때 scripts\fetch-<이름>-editor.ps1로 묶는다. -->
   <PropertyGroup>
     <WebEditorVendor>$(MSBuildProjectDirectory)\..\..\vendor\editors</WebEditorVendor>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- Probe: 받아 왔는지 알아볼 파일 -->
-    <WebEditorDownload Include="hangul" Probe="viewer.html" />
-    <WebEditorDownload Include="word" Probe="editor.js" />
-  </ItemGroup>
+  <!-- 한글 편집기 본체는 scripts\fetch-hangul-editor.ps1에 고정한 버전으로 묶는다. 스크립트가 묶어 둔 것보다 새로우면 다시 묶는다. -->
+  <PropertyGroup>
+    <HangulEditorScript>$(MSBuildProjectDirectory)\..\..\scripts\fetch-hangul-editor.ps1</HangulEditorScript>
+  </PropertyGroup>
 
-  <Target Name="FetchWebEditors" BeforeTargets="BeforeBuild">
-    <Exec Condition="!Exists('$(WebEditorVendor)\%(WebEditorDownload.Identity)\%(WebEditorDownload.Probe)')" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-%(WebEditorDownload.Identity)-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\%(WebEditorDownload.Identity)&quot;" />
+  <Target Name="BundleHangulEditor" BeforeTargets="BeforeBuild" Inputs="$(HangulEditorScript)" Outputs="$(WebEditorVendor)\hangul\viewer.html">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(HangulEditorScript)&quot; -Destination &quot;$(WebEditorVendor)\hangul&quot;" />
   </Target>
 
   <!-- Word 편집기 본체는 web\word-editor의 소스를 묶어 만든다. 소스가 묶어 둔 것보다 새로우면 다시 묶는다. -->
@@ -121,7 +120,7 @@
     <WordEditorSource Include="$(MSBuildProjectDirectory)\..\..\web\word-editor\src\**\*;$(MSBuildProjectDirectory)\..\..\web\word-editor\build.mjs;$(MSBuildProjectDirectory)\..\..\web\word-editor\package-lock.json" />
   </ItemGroup>
 
-  <Target Name="BundleWordEditor" BeforeTargets="BeforeBuild" DependsOnTargets="FetchWebEditors" Inputs="@(WordEditorSource)" Outputs="$(WebEditorVendor)\word\editor.js">
+  <Target Name="BundleWordEditor" BeforeTargets="BeforeBuild" Inputs="@(WordEditorSource)" Outputs="$(WebEditorVendor)\word\editor.js">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-word-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\word&quot;" />
   </Target>
 
