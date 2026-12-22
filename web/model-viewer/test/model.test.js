@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { between, directionOf, follow, headingOf } from '../src/glide.js';
 import { buildModel, explosion, sizeOf, toUtf8 } from '../src/model.js';
 import { placeMeshes, readStructure } from '../src/structure.js';
 
@@ -67,4 +68,20 @@ test('분해하면 가운데가 겹친 부품도 서로 떨어진다', () => {
   const leaf = (n) => ({ parts: [n], children: [], box });
   const moves = explosion({ parts: [0, 1, 2], children: [leaf(0), leaf(1), leaf(2)], box }, 3);
   assert.equal(new Set(moves.map((m) => Math.round(m[0]))).size, 3);
+});
+
+test('반대쪽으로 시점을 옮겨도 모델을 뚫지 않고 가까운 쪽으로 돈다', () => {
+  const at = (degrees) => ({ offset: [4, 0, 0], distance: 10, ...headingOf([Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180), 0]) });
+  const from = at(170), to = { ...at(-100), offset: [0, 0, 0], distance: 20 };
+  assert.deepEqual(between(from, to, 0), from);
+  const half = between(from, to, 0.5);
+  assert.deepEqual([half.offset, half.distance, Math.round(half.azimuth * 180 / Math.PI)], [[2, 0, 0], 15, 215]);
+  assert.ok(directionOf(between(from, to, 2)).every((v, i) => Math.abs(v - directionOf(to)[i]) < 1e-9));
+});
+
+test('뒤쫓는 값은 화면이 느려도 같은 시간에 같은 자리에 온다', () => {
+  let fast = 0;
+  for (let i = 0; i < 10; i++) fast = follow(fast, 1, 10, 70);
+  assert.ok(Math.abs(fast - follow(0, 1, 100, 70)) < 1e-9);
+  assert.equal(follow(0, 1, 1000, 70), 1);
 });
