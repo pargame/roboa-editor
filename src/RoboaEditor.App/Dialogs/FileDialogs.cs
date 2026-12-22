@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace RoboaEditor.App;
 
 /// <summary>
-/// 파일을 고르는 창. 즐겨찾기·네트워크 폴더·최근 위치를 그대로 쓰도록 Windows의 창을 띄우되, 색은 테마를 따르고(Themes) 덮어쓸지는 앱의 창으로 묻는다.
+/// 파일을 고르는 창. 즐겨찾기·네트워크 폴더·최근 위치를 그대로 쓰도록 Windows의 창을 띄우되, 덮어쓸지는 앱의 창으로 묻는다.
 /// 앱에서 파일을 고르게 하는 것은 모두 여기로 한다.
 /// </summary>
 internal static class FileDialogs

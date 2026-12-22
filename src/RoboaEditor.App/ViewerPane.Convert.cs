@@ -79,10 +79,6 @@ public partial class ViewerPane
                 foreach (var converter in _plugins.FindConverters(extension))
                     yield return Item($"{converter.TargetName}로 저장", () => SaveConverted(converter, path));
                 break;
-
-            case MediaKind.Table:
-                foreach (var item in SaveMenuItems()) yield return item;
-                break;
         }
     }
 
