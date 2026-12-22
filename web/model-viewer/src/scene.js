@@ -35,7 +35,7 @@ export function createStage(canvas, { onPick, onFocus }) {
   const looks = {
     plain: { face: surface(), edge: line(0x101216, 0.45) },
     picked: { face: surface({ emissiveIntensity: 0.55 }), edge: line(0x101216, 0.6) },
-    faded: { face: surface(see), edge: line(0x8a8f98, 0.35, { depthWrite: false }) },
+    faded: { face: surface(see), edge: line(0x8a8f98, 0.75, { depthWrite: false }) },
     pickedFaded: { face: surface({ ...see, opacity: 0.3, emissiveIntensity: 0.55 }), edge: line(0x8a8f98, 0.6, { depthWrite: false }) },
     ghost: { face: surface({ ...see, vertexColors: false, color: 0x8a8f98 }), edge: line(0x8a8f98, 0.1, { depthWrite: false }) },
   };
