@@ -1,5 +1,5 @@
 // 화면이 한 자리에서 다른 자리로 부드럽게 옮겨 가는 계산. 자리는 { offset, distance, azimuth, polar }이고,
-// offset은 보는 부품의 가운데에서 바라보는 점까지다. 방향은 돌려서 잇기 때문에 반대쪽으로 갈 때 모델을 뚫지 않는다.
+// offset은 보는 부품들의 가운데에서 바라보는 점까지다. 방향은 돌려서 잇기 때문에 반대쪽으로 갈 때 모델을 뚫지 않는다.
 
 /** 모델에서 카메라를 보는 방향의 각도(Z가 위). */
 export const headingOf = ([x, y, z]) => ({ azimuth: Math.atan2(y, x), polar: Math.atan2(Math.hypot(x, y), z) });
@@ -27,3 +27,13 @@ export function follow(value, goal, elapsed, lag) {
   const next = goal + (value - goal) * Math.exp(-elapsed / lag);
   return Math.abs(goal - next) < 0.001 ? goal : next;
 }
+
+// 바라보는 쪽(카메라가 서는 방향). CAD는 대개 Z가 위다.
+export const headings = {
+  iso: [1, -1.2, 0.8],
+  front: [0, -1, 0],
+  back: [0, 1, 0],
+  right: [1, 0, 0],
+  top: [0, -0.0001, 1],
+  bottom: [0, -0.0001, -1],
+};

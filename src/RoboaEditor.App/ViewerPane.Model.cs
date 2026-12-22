@@ -36,11 +36,14 @@ public partial class ViewerPane
             ShowAsCurrent(path);
             _webActive = true;
             _modelParts = shown.GetProperty("parts").GetInt32();
-            _modelSize = shown.GetProperty("size").GetString();
+            _modelSize = null;
             SetKind(MediaKind.Model);
             UpdateWebEditorSurface();
-            SetDefaultStatus(DescribeFile(path, _modelParts > 1 ? $"부품 {_modelParts:N0}개" : null, _modelSize));
+            DescribeModel(path);
             if (!Automation.AutomationTools.SuppressFocus) web.Focus();
+            // 구조가 먼저 뜨고 형상은 읽는 대로 채워진다. 크기는 다 읽은 뒤에 안다.
+            _modelSize = await web.FinishAsync();
+            if (version == _openVersion) DescribeModel(path);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -49,4 +52,7 @@ public partial class ViewerPane
             FailOpen($"3D 모델을 열지 못했어요: {ex.Message}");
         }
     }
+
+    private void DescribeModel(string path) =>
+        SetDefaultStatus(DescribeFile(path, _modelParts > 1 ? $"부품 {_modelParts:N0}개" : null, _modelSize));
 }

@@ -1,4 +1,4 @@
-// STEP을 읽은 결과(occt-import-js)를 화면이 쓰는 모양으로 바꾼다. 화면이 멈추지 않게 worker.js에서 돈다.
+// 읽은 구조와 형상을 화면이 쓰는 모양으로 바꾼다. 화면이 멈추지 않게 모두 일꾼(reader.js, engine.js)에서 돈다.
 
 /** 부품 이름이 EUC-KR(CP949)로 적힌 파일은 UTF-8로 바꾼다. 엔진은 UTF-8로만 읽는다. */
 export function toUtf8(bytes) {
@@ -12,65 +12,107 @@ export function toUtf8(bytes) {
 }
 
 // CAD가 이름 없는 형상에 붙이는 이름. 이런 부품은 위 조립품의 이름으로 부른다.
-const GENERIC = /^(solid|compound|shell|compsolid|face|open cascade.*)?[\s_\-.\d]*$/i;
+const GENERIC = /^(solid|compound|shell|compsolid|face|open cascade.*|=>\[.*\])?[\s_\-.\d]*$/i;
 
 /**
- * 조립 구조(tree)와 부품 목록(parts). tree의 마디는 { name, parts: [부품 번호], children, box }이고
- * parts는 아래 마디의 것까지 모두 담는다. 부품 하나가 마디 하나(children 없음)다.
+ * 조립 구조(tree)와 부품 목록(parts), 고를 수 있는 구성(options). tree의 마디는 { name, parts: [부품 번호], children }이고
+ * parts는 아래 마디의 것까지 모두 담는다. children이 없는 마디가 부품 하나이고, 이름 없는 덩어리 여럿으로 된 부품은
+ * parts도 여럿이다. parts의 항목은 placeOf(i)가 준 자리에 물려받은 속성 { isCase, move, when }과 부품의 순번(leaf)을 더한 것이다.
  */
-export function buildModel(result, root = result.root) {
+export function buildModel(root, names, placeOf) {
   const parts = [];
+  let options = [], leaves = 0;
 
-  function leaf(mesh, owner, number) {
-    const name = GENERIC.test(mesh.name) ? [owner || '부품', number].filter(Boolean).join(' ') : mesh.name;
-    const part = { name, ...geometry(mesh) };
-    parts.push(part);
-    return { name, parts: [parts.length - 1], children: [], box: part.box };
+  function leaf(name, meshes, traits) {
+    const first = parts.length;
+    parts.push(...meshes.map((mesh) => ({ ...placeOf(mesh), ...traits, leaf: leaves })));
+    leaves++;
+    return { name: name || '부품', parts: meshes.map((_, i) => first + i), children: [] };
   }
 
-  function visit(node, owner) {
+  function visit(node, owner, above, depth) {
     const name = GENERIC.test(node.name) ? owner : node.name;
-    const meshes = node.meshes.map((i) => result.meshes[i]).filter((m) => m.index.array.length > 0);
-    const unnamed = meshes.filter((m) => GENERIC.test(m.name)).length;
-    let count = 0;
+    const traits = inherit(above, node.traits);
+    if (node.traits?.options) options = readOptions(node.traits.options) ?? options;
+    const unnamed = node.meshes.filter((m) => GENERIC.test(names[m]));
+    // 조립품에 든 부품은 덩어리가 여럿이어도 부품 하나다. 파일 전체가 제품 하나면 덩어리마다 나눈다.
+    if (depth > 1 && node.children.length === 0 && unnamed.length > 0 && unnamed.length === node.meshes.length) return leaf(name, unnamed, traits);
     const children = [
-      ...meshes.map((m) => leaf(m, name, GENERIC.test(m.name) && unnamed > 1 ? ++count : 0)),
-      ...node.children.map((child) => visit(child, name)).filter(Boolean),
+      ...node.meshes.map((m) => {
+        const number = unnamed.indexOf(m) + 1;
+        return leaf(number === 0 ? names[m] : unnamed.length > 1 ? `${name || '부품'} ${number}` : name, [m], traits);
+      }),
+      ...node.children.map((child) => visit(child, name, traits, depth + 1)).filter(Boolean),
     ];
     if (children.length === 0) return null;
     // 하나만 든 마디는 접는다. 이름은 부품 것을 쓴다.
     if (children.length === 1) return children[0];
-    return { name: name || '조립품', parts: children.flatMap((c) => c.parts), children, box: union(children.map((c) => c.box)) };
+    return { name: name || '조립품', parts: children.flatMap((c) => c.parts), children };
   }
 
-  const tree = visit(root, '');
-  return tree && { tree, parts };
+  const tree = visit(root, '', { isCase: false, move: null, when: [] }, 0);
+  return tree && { tree, parts, options };
 }
 
-function geometry(mesh) {
-  const position = Float32Array.from(mesh.attributes.position.array);
-  const normal = mesh.attributes.normal ? Float32Array.from(mesh.attributes.normal.array) : null;
-  const index = Uint32Array.from(mesh.index.array);
-  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < position.length; i++) {
-    const axis = i % 3;
-    if (position[i] < box[axis]) box[axis] = position[i];
-    if (position[i] > box[axis + 3]) box[axis + 3] = position[i];
+function inherit(above, traits = {}) {
+  const move = traits.explode?.trim().split(/\s+/).map(Number);
+  return {
+    isCase: above.isCase || traits.case === 'true',
+    move: move?.length === 3 && move.every(Number.isFinite) ? move : above.move,
+    when: [...above.when, ...(traits.option ?? '').split(';').map((s) => s.split('=').map((v) => v.trim())).filter((s) => s.length === 2)],
+  };
+}
+
+function readOptions(text) {
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) ? list.filter((o) => o?.key && Array.isArray(o.choices)) : null;
+  } catch {
+    return null;
   }
-  return { position, normal, index, box, color: colors(mesh, index, position.length), edges: edges(mesh.brep_faces, index, position, normal) };
+}
+
+/** 엔진이 돌려준 형상 여러 조각을 하나로 이은 것. color는 면마다 입힌 색이고, 입히지 않은 자리는 NaN으로 둔다. */
+export function geometry(meshes) {
+  const vertices = meshes.reduce((n, m) => n + m.attributes.position.array.length, 0);
+  const position = new Float32Array(vertices), color = new Float32Array(vertices).fill(NaN);
+  const normal = meshes.every((m) => m.attributes.normal) ? new Float32Array(vertices) : null;
+  const index = new Uint32Array(meshes.reduce((n, m) => n + m.index.array.length, 0));
+  const faces = [];
+  let at = 0, side = 0;
+  for (const mesh of meshes) {
+    position.set(mesh.attributes.position.array, at);
+    normal?.set(mesh.attributes.normal.array, at);
+    mesh.index.array.forEach((v, i) => { index[side + i] = v + at / 3; });
+    for (const { first, last, color: paint } of mesh.brep_faces) {
+      faces.push({ first: first + side / 3, last: last + side / 3 });
+      if (paint) for (let i = first * 3; i < (last + 1) * 3; i++) color.set(paint, index[side + i] * 3);
+    }
+    at += mesh.attributes.position.array.length;
+    side += mesh.index.array.length;
+  }
+  return { position, normal, index, color, base: meshes.find((m) => m.color)?.color ?? null, edges: edges(faces, index, position, normal) };
 }
 
 const DEFAULT_COLOR = [0.48, 0.52, 0.58];
 
-function colors(mesh, index, length) {
-  const base = mesh.color ?? DEFAULT_COLOR;
-  const color = new Float32Array(length);
-  for (let i = 0; i < length; i++) color[i] = base[i % 3];
-  for (const face of mesh.brep_faces) {
-    if (!face.color) continue;
-    for (let i = face.first * 3; i < (face.last + 1) * 3; i++) color.set(face.color, index[i] * 3);
+/** 색을 입히지 않은 자리를 부품의 색으로 채운 색. */
+export function paint(color, base) {
+  return color.map((v, i) => (Number.isNaN(v) ? (base ?? DEFAULT_COLOR)[i % 3] : v));
+}
+
+/** 자리(matrix, 열 우선 4×4)로 옮긴 점들의 테두리 상자. */
+export function boxOf(points, m) {
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i], y = points[i + 1], z = points[i + 2];
+    for (let k = 0; k < 3; k++) {
+      const v = m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12];
+      if (v < box[k]) box[k] = v;
+      if (v > box[k + 3]) box[k + 3] = v;
+    }
   }
-  return color;
+  return box;
 }
 
 // 이보다 나란한 두 면은 매끈하게 이어진 것으로 본다(약 20도). 엔진의 법선은 삼각형의 평균이라 매끈한 자리도 조금 어긋난다.
@@ -116,38 +158,4 @@ export function edges(faces, index, position, normal) {
   for (const { a, b, smooth } of found.values())
     if (!smooth) for (const v of [a, b]) lines.push(position[v * 3], position[v * 3 + 1], position[v * 3 + 2]);
   return Float32Array.from(lines);
-}
-
-export function union(boxes) {
-  return boxes.reduce((all, box) => all.map((v, i) => (i < 3 ? Math.min(v, box[i]) : Math.max(v, box[i]))));
-}
-
-export const centerOf = (box) => [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2);
-export const sizeOf = (box) => [0, 1, 2].map((i) => box[i + 3] - box[i]);
-
-/**
- * 끝까지 분해했을 때 부품마다 옮겨 갈 거리. 조립품마다 가운데에서 바깥으로 밀어내므로, 큰 묶음이 먼저 벌어지고
- * 그 안의 부품도 저마다 벌어진다. 가운데가 겹치는 부품(축에 끼운 것 등)은 조립품의 긴 쪽을 따라 차례로 뺀다.
- */
-export function explosion(tree, count) {
-  const moves = Array.from({ length: count }, () => [0, 0, 0]);
-  const visit = (node) => {
-    if (node.children.length === 0) return;
-    const center = centerOf(node.box), size = sizeOf(node.box);
-    const reach = Math.hypot(...size), long = size.indexOf(Math.max(...size));
-    const bySize = [...node.children].sort((a, b) => Math.hypot(...sizeOf(b.box)) - Math.hypot(...sizeOf(a.box)));
-    let stacked = 0;
-    for (const child of bySize) {
-      const move = centerOf(child.box).map((v, i) => v - center[i]);
-      if (Math.hypot(...move) < reach * 0.02) {
-        const step = Math.ceil(stacked / 2) * (stacked % 2 ? 1 : -1);
-        move[long] += step * reach * 0.5;
-        stacked++;
-      }
-      for (const part of child.parts) move.forEach((v, i) => { moves[part][i] += v; });
-      visit(child);
-    }
-  };
-  visit(tree);
-  return moves;
 }

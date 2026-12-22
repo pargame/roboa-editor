@@ -298,7 +298,7 @@ internal sealed class WebEditorView : IDisposable
         return result.GetProperty("pageCount").GetInt32();
     }
 
-    /// <summary>보기 화면에 파일을 띄우고, 화면이 알려 준 것(부품 수, 크기 등)을 돌려준다.</summary>
+    /// <summary>보기 화면에 파일을 띄우고, 화면이 알려 준 것(부품 수)을 돌려준다. 나머지는 FinishAsync로 기다린다.</summary>
     public async Task<JsonElement> ShowAsync(string path)
     {
         var bytes = await Task.Run(() => RoboaEditor.Core.SharedFile.ReadAllBytes(path));
@@ -313,6 +313,9 @@ internal sealed class WebEditorView : IDisposable
             if (_served == bytes) _served = null;
         }
     }
+
+    /// <summary>띄운 파일을 끝까지 읽기를 기다려 크기를 돌려준다. 그사이 다른 파일을 띄우면 예외가 난다.</summary>
+    public async Task<string?> FinishAsync() => (await CallAsync("finish", new { })).GetProperty("size").GetString();
 
     /// <summary>편집기의 지금 문서를 format(hwp, hwpx 등) 파일 내용으로 꺼낸다.</summary>
     public async Task<byte[]> ExportAsync(string format) =>

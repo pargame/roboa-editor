@@ -13,7 +13,7 @@ for (const folder of ['occt', 'licenses']) mkdirSync(join(out, folder), { recurs
 
 const shared = { bundle: true, minify: true, target: 'chrome120', logLevel: 'warning' };
 await build({ ...shared, entryPoints: { viewer: join(here, 'src', 'main.js') }, format: 'esm', outdir: out });
-await build({ ...shared, entryPoints: { worker: join(here, 'src', 'worker.js') }, format: 'iife', outdir: out });
+await build({ ...shared, entryPoints: { reader: join(here, 'src', 'reader.js'), engine: join(here, 'src', 'engine.js') }, format: 'iife', outdir: out });
 await build({ ...shared, entryPoints: { viewer: join(here, 'src', 'viewer.css') }, outdir: out });
 
 const engine = join(packages, 'occt-import-js', 'dist');

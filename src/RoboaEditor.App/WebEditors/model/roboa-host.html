@@ -6,26 +6,28 @@
 <link rel="stylesheet" href="viewer.css">
 </head>
 <body>
-<aside aria-label="부품 목록"><ul id="tree"></ul></aside>
+<aside aria-label="부품 목록">
+  <div id="options" hidden></div>
+  <div class="search"><input id="find" type="search" placeholder="부품 찾기" aria-label="부품 찾기"></div>
+  <ul id="tree"></ul>
+  <div class="foot" data-place="foot"></div>
+</aside>
 <main>
   <canvas id="canvas"></canvas>
-  <div id="card" class="pill" hidden>
+  <p id="hint">끌어서 돌리기 · 휠로 확대 · 오른쪽 단추로 옮기기 · 부품을 누르면 이름</p>
+  <div id="card" class="panel" hidden>
     <div class="text"><div id="name"></div><div id="detail"></div></div>
-    <button id="focus"></button>
-    <button id="hide"></button>
+    <div data-place="card"></div>
   </div>
-  <div id="bar" class="pill">
+  <div id="views" class="panel" data-place="views"></div>
+  <div id="bar" class="panel">
     <button id="list" aria-pressed="true">부품 목록</button>
-    <button data-view="iso">입체</button>
-    <button data-view="front">앞</button>
-    <button data-view="right">옆</button>
-    <button data-view="top">위</button>
-    <button id="stand" aria-pressed="false" title="누워 보이는 모델을 세워요">세우기</button>
-    <label>분해 <input id="explode" type="range" min="0" max="150" value="0" aria-label="분해 정도"></label>
-    <button id="show-all" hidden>모두 보이기</button>
+    <label><span data-place="explode"></span><input id="amount" type="range" min="0" max="100" value="0" aria-label="분해 정도"></label>
+    <div data-place="bar"></div>
   </div>
+  <div id="progress" role="status" hidden><i></i><span></span></div>
 </main>
-<!-- viewer.js: web/model-viewer/src를 묶은 것. 앱과 주고받는 방법은 main.js에 있다. -->
+<!-- viewer.js: web/model-viewer/src를 묶은 것. 앱과 주고받는 방법은 main.js, 단추는 commands.js에 있다. -->
 <script type="module" src="viewer.js"></script>
 </body>
 </html>
