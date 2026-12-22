@@ -30,10 +30,9 @@ public partial class App : Application
     {
         base.OnStartup(e);
         // 앱 창과 업데이트 안내는 마지막으로 창을 닫은 모니터에 띄운다. 업데이트로 다시 켜졌으면 업데이트 전의 앱이 넘긴 모니터를 이어받고,
-        // 닫은 적이 없으면 지금 앞에 있는 창(파일을 연 탐색기, 작업 표시줄)이 있는 모니터다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
-        LaunchPoint = NativeMethods.ScreenPoint.Parse(Environment.GetEnvironmentVariable(OpenAtVariable))
-                      ?? NativeMethods.ScreenPoint.Parse(Settings.Current.WindowMonitor)
-                      ?? NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow());
+        // 닫은 적이 없으면 지금 앞에 있는 창(파일을 연 탐색기, 작업 표시줄)이 있는 모니터다. 앞에 있는 창은 바뀌기 전에 지금 잡아 두고, 설정은 아래에서 옮긴 뒤에 읽는다.
+        var handedOver = NativeMethods.ScreenPoint.Parse(Environment.GetEnvironmentVariable(OpenAtVariable));
+        var inFront = NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow());
         Environment.SetEnvironmentVariable(OpenAtVariable, null);
         switch (e.Args.FirstOrDefault())
         {
@@ -71,8 +70,10 @@ public partial class App : Application
         }
         _instance?.Listen(received => Dispatcher.BeginInvoke(() => OpenFromOtherProcess(received)));
 
+        // 설정은 처음 쓸 때 한 번만 읽으므로, 예전 이름이나 쓰던 앱의 것을 먼저 옮겨 둔다.
         AppInfo.CopyReleaseData();
         AppInfo.MoveLegacyData();
+        LaunchPoint = handedOver ?? NativeMethods.ScreenPoint.Parse(Settings.Current.WindowMonitor) ?? inFront;
         Themes.EnsureApplied();
         var open = _waiting!;
         open.AddRange(paths);

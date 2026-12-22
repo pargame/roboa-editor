@@ -75,7 +75,7 @@ public partial class ViewerPane
         switch (edits.Ask())
         {
             case MessageBoxResult.Yes:
-                _ = SaveThen(edits, retry);
+                _ = SaveThen(SaveAsync(edits, null), retry);
                 return Leave.Wait;
             case MessageBoxResult.No:
                 return Leave.Go;
@@ -84,19 +84,19 @@ public partial class ViewerPane
         }
     }
 
-    private async Task SaveThen(Edits edits, Action then)
+    private async Task SaveThen(Task<bool> saving, Action then)
     {
-        if (await SaveAsync(edits, null)) then();
+        if (await saving) then();
         else MainWindow.KeepAllEdits();
     }
 
-    /// <summary>저장된 파일로 하는 일(인쇄, 다른 형식으로 저장)을 하기 전에, 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다. 계속해도 되면 true.</summary>
-    private bool SavedFirst(string action, Action retry)
+    /// <summary>저장된 파일로 하는 일(인쇄, 다른 형식으로 저장, 도장)을 하기 전에, 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다. 계속해도 되면 true.</summary>
+    private bool SavedFirst(string otherwise, Action retry)
     {
         if (!_webActive || !_webDirty || _currentPath is not { } path) return true;
         var answer = AskDialog.Ask(Host, $"{Path.GetFileName(path)}에서 고친 내용을 먼저 저장할까요?",
-            $"저장하지 않으면 마지막으로 저장한 내용으로 {action}해요.", "저장하고 계속", "저장 안 하고 계속");
-        if (answer == MessageBoxResult.Yes) _ = SaveThen(EditedWeb, retry);
+            $"저장하지 않으면 마지막으로 저장한 {otherwise}.", "저장하고 계속", "저장 안 하고 계속");
+        if (answer == MessageBoxResult.Yes) _ = SaveThen(_draft ? SaveAsync(SaveTo.Ask) : SaveAsync(EditedWeb, null), retry);
         return answer == MessageBoxResult.No;
     }
 
@@ -117,11 +117,16 @@ public partial class ViewerPane
 
     private void SaveFromUser() => _ = SaveAsync(_draft ? SaveTo.Ask : SaveTo.Original);
 
-    /// <summary>Ctrl+S는 저장, Ctrl+Shift+S는 다른 이름으로 저장. 고치고 있는 것이 없으면 false이고, 그때 Ctrl+S는 다른 형식으로 저장 메뉴를 연다.</summary>
+    /// <summary>Ctrl+S는 저장, Ctrl+Shift+S는 다른 이름으로 저장. 도장을 넣는 중이면 둘 다 도장을 찍어 저장한다. 고치고 있는 것이 없으면 false이고, 그때 Ctrl+S는 다른 형식으로 저장 메뉴를 연다.</summary>
     private bool SaveByKey(System.Windows.Input.ModifierKeys modifiers)
     {
-        // 도장을 넣는 중이면 Ctrl+S는 도장을 찍어 저장한다.
-        if (StampMode || EditedFile is null) return false;
+        // 도장을 넣는 중이면 도장을 찍은 새 파일로 저장한다. 원본에 쓰지 않으므로 다른 이름으로 저장도 같다.
+        if (StampMode)
+        {
+            _ = SaveStampedAsync();
+            return true;
+        }
+        if (EditedFile is null) return false;
         if (modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)) _ = SaveAsync(SaveTo.NewFile);
         else SaveFromUser();
         return true;

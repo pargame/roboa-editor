@@ -35,9 +35,14 @@ public partial class ViewerPane
     private bool StampMode => StampPanel.Visibility == Visibility.Visible;
     private bool CanStamp => _kind is MediaKind.Image or MediaKind.Document;
 
-    private void ShowStampPanel(bool show)
+    /// <summary>도장 패널을 열거나 닫는다. 도장은 저장된 파일에 찍으므로 고친 내용이 있으면 먼저 저장할지 묻고, 저장한 뒤에는 retry(없으면 패널 열기)를 부른다.</summary>
+    private void ShowStampPanel(bool show, Action? retry = null)
     {
-        if (show && (!CanStamp || !PhotoSettled(() => ShowStampPanel(true)))) return;
+        if (show)
+        {
+            retry ??= () => ShowStampPanel(true);
+            if (!CanStamp || StampMode || !SavedFirst("내용에 도장을 넣어요", retry) || !PhotoSettled(retry)) return;
+        }
         if (show) ShowPhotoPanel(false);
         StampPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         RefreshPins();
@@ -161,7 +166,14 @@ public partial class ViewerPane
         Point? center = !Reading && width > 0 && height > 0 && point.X >= 0 && point.Y >= 0 && point.X <= width && point.Y <= height
             ? new Point(point.X / width, point.Y / height)
             : null;
-        if (!StampMode) ShowStampPanel(true);
+        DropStamps(images, center);
+        return true;
+    }
+
+    private void DropStamps(List<string> images, Point? center)
+    {
+        if (!StampMode) ShowStampPanel(true, () => DropStamps(images, center));
+        if (!StampMode) return;
         for (var n = 0; n < images.Count; n++)
         {
             try
@@ -177,7 +189,6 @@ public partial class ViewerPane
             }
         }
         LoadStampGallery();
-        return true;
     }
 
     private StampImage? LoadStampImage(string path)

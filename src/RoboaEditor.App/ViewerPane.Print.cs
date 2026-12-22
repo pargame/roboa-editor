@@ -20,7 +20,7 @@ public partial class ViewerPane
     private async void Print()
     {
         // 인쇄는 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
-        if (_printing is null && (!SavedFirst("인쇄", Print) || !PhotoSettled(Print))) return;
+        if (_printing is null && (!SavedFirst("내용으로 인쇄해요", Print) || !PhotoSettled(Print))) return;
         // 인쇄하는 중에 다시 누르면 멈춘다.
         if (_printing is { } running)
         {

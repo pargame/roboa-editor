@@ -14,7 +14,7 @@ public partial class ViewerPane
     {
         if (_kind == MediaKind.None || _currentPath is null || _converting) return;
         // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
-        if (!SavedFirst("다른 형식으로 저장", ShowSaveMenu) || !PhotoSettled(ShowSaveMenu)) return;
+        if (!SavedFirst("내용으로 다른 형식으로 저장해요", ShowSaveMenu) || !PhotoSettled(ShowSaveMenu)) return;
         Shell?.ShowMenu(BuildSaveMenu(_currentPath).ToList());
     }
 

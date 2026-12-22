@@ -256,6 +256,8 @@ public static class PhotoTests
             }
             var clear = Run(Gradient(60, 40), PhotoSteps.Erase(new Region(new Rect(0, 0, 10, 10)))).ToBitmap();
             Check.Equal("사진-편집.png", Path.GetFileName(PhotoFile.SuggestPath(source, clear)));
+            Check.Equal("그림-편집.png", Path.GetFileName(PhotoFile.SuggestPath(Path.Combine(folder, "그림.bmp"), clear)));
+            Check.Equal("그림-편집.bmp", Path.GetFileName(PhotoFile.SuggestPath(Path.Combine(folder, "그림.bmp"), edited)));
             Check.Equal("그림-편집.jpg", Path.GetFileName(PhotoFile.SuggestPath(Path.Combine(folder, "그림.heic"), edited)));
             Check.Equal(2, Directory.GetFiles(folder).Length, "쓰다 만 파일이 남지 않는다");
         }

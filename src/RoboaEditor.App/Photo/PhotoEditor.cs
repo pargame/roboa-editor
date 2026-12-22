@@ -130,12 +130,15 @@ internal static class PhotoFile
 
     public static bool CanWrite(string path) => Writable.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>원본 옆에 저장할 새 이름. 원본 형식으로 저장할 수 없으면 투명한 곳이 있을 때 PNG, 없으면 JPG로 한다.</summary>
+    /// <summary>투명한 곳을 담을 수 있는 형식인지.</summary>
+    public static bool KeepsClear(string path) => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".tif" or ".tiff";
+
+    /// <summary>원본 옆에 저장할 새 이름. 원본 형식으로 쓸 수 없거나 투명한 곳이 사라지게 되면 투명한 곳이 있을 때 PNG, 없으면 JPG로 한다.</summary>
     public static string SuggestPath(string source, BitmapSource image)
     {
         var extension = CanWrite(source) ? Path.GetExtension(source) : "";
         var clear = new Lazy<bool>(() => Pixels.From(image).HasTransparency());
-        if (extension == "" || (extension.StartsWith(".jp", StringComparison.OrdinalIgnoreCase) && clear.Value)) extension = clear.Value ? ".png" : ".jpg";
+        if (extension == "" || (!KeepsClear(extension) && clear.Value)) extension = clear.Value ? ".png" : ".jpg";
         return ImageFiles.UniquePath(Path.Combine(Path.GetDirectoryName(source)!, $"{Path.GetFileNameWithoutExtension(source)}-편집{extension}"));
     }
 

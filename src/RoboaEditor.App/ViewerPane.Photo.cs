@@ -332,10 +332,8 @@ public partial class ViewerPane : IPhotoHost
             ShowStatus("고친 내용이 없어요");
             return true;
         }
-        var extension = Path.GetExtension(source).ToLowerInvariant();
-        var keepsClear = extension is ".png" or ".tif" or ".tiff";
         // 원본 형식으로 쓸 수 없거나 투명한 곳이 사라지게 되면 새 파일로 저장하게 한다.
-        var asNew = !PhotoFile.CanWrite(source) || (!keepsClear && await Task.Run(() => Pixels.From(image).HasTransparency()));
+        var asNew = !PhotoFile.CanWrite(source) || (!PhotoFile.KeepsClear(source) && await Task.Run(() => Pixels.From(image).HasTransparency()));
         if (!asNew && !string.Equals(_overwriteAccepted, source, StringComparison.OrdinalIgnoreCase))
         {
             var answer = AskDialog.Ask(Host, $"{Path.GetFileName(source)} 원본에 덮어쓸까요?", "새 파일로 저장하면 원본은 그대로 남아요.", "원본에 덮어쓰기", "새 파일로 저장");

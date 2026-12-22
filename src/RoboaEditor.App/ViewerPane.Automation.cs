@@ -129,6 +129,7 @@ public partial class ViewerPane
             LoadStampGallery();
         }
         if (!StampMode) ShowStampPanel(true);
+        if (!StampMode) throw new EditException("고친 내용을 먼저 저장하느라 도장을 놓지 않았어요. 저장이 끝나면 다시 놓아 주세요");
         // 패널을 열면 쪽 크기가 바뀌므로, 바뀐 크기로 놓도록 화면을 한 번 다시 맞춘다.
         UpdateLayout();
         var before = _stamps.Count;
