@@ -3,9 +3,11 @@
 
 const SOLIDS = ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP'];
 const SHELLS = ['CLOSED_SHELL', 'OPEN_SHELL'];
+// 속 빈 형상의 안쪽 껍데기처럼 방향만 덧붙여 다른 껍데기를 가리키는 것.
+const ORIENTED = ['ORIENTED_CLOSED_SHELL', 'ORIENTED_OPEN_SHELL'];
 const KINDS = [
   'PRODUCT', 'PRODUCT_DEFINITION', 'PRODUCT_DEFINITION_SHAPE', 'NEXT_ASSEMBLY_USAGE_OCCURRENCE', 'SHAPE_DEFINITION_REPRESENTATION',
-  'SHAPE_REPRESENTATION_RELATIONSHIP', 'SHELL_BASED_SURFACE_MODEL', ...SOLIDS, ...SHELLS,
+  'SHAPE_REPRESENTATION_RELATIONSHIP', 'SHELL_BASED_SURFACE_MODEL', ...SOLIDS, ...SHELLS, ...ORIENTED,
   'PRODUCT_DEFINITION_FORMATION\\w*', 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS', '(?:\\w+_)?SHAPE_REPRESENTATION',
 ];
 const ENTITY = new RegExp(`#(\\d+)\\s*=\\s*(${KINDS.join('|')})\\s*\\(([^;']*(?:'[^']*'[^;']*)*);`, 'g');
@@ -58,7 +60,10 @@ export function readStructure(text) {
     used.add(child);
   }
 
-  const faceCount = (shell) => refs(entities.get(shell)?.body ?? '').length;
+  function faceCount(shell) {
+    const inner = refs(entities.get(shell)?.body ?? '');
+    return ORIENTED.includes(kindOf(shell)) ? refs(entities.get(inner[0])?.body ?? '').length : inner.length;
+  }
   function facesOf(definition) {
     const seen = new Set(), items = new Set(), queue = [...(shapes.get(definition) ?? [])];
     while (queue.length > 0) {

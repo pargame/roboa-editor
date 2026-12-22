@@ -45,6 +45,14 @@ test('형상과 구조가 어긋나면 엔진이 준 구조를 쓴다', () => {
   assert.deepEqual(placeMeshes(result, [{ name: '맞음', faces: [2], children: [] }]).children, [{ name: '맞음', meshes: [0], children: [] }]);
 });
 
+test('속 빈 형상은 안쪽 껍데기의 면까지 센다', () => {
+  const [root] = readStructure(`
+    #1=PRODUCT('cover','cover','',(#90)); #2=PRODUCT_DEFINITION_FORMATION('','',#1); #3=PRODUCT_DEFINITION('design','',#2,#91);
+    #4=PRODUCT_DEFINITION_SHAPE('','',#3); #5=SHAPE_DEFINITION_REPRESENTATION(#4,#6); #6=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#7),#92);
+    #7=BREP_WITH_VOIDS('',#8,(#9)); #8=CLOSED_SHELL('',(#20,#21,#22)); #9=ORIENTED_CLOSED_SHELL('',*,#10,.F.); #10=CLOSED_SHELL('',(#23,#24));`);
+  assert.deepEqual(root, { name: 'cover', faces: [5], children: [] });
+});
+
 test('크기는 mm로 재고 매끈하게 이은 원통에는 모서리 선을 긋지 않는다', () => {
   const { tree, parts } = open(sample('as1-oc-214.stp'));
   assert.deepEqual(sizeOf(tree.box).map(Math.round), [200, 150, 84]);
