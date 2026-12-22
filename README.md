@@ -31,7 +31,7 @@ node <독뷰 스킬>/drilldown/build.mjs docs .           # JSON을 고친 뒤 H
 
 ## 빌드와 실행
 
-.NET 10 SDK, Node.js(npm), git이 필요하다. libmpv와 한글·Word 웹 편집기는 처음 빌드할 때 자동으로 준비한다.
+.NET 10 SDK, Node.js(npm), git이 필요하다. libmpv, 한글·Word 웹 편집기, 3D 모델 보기 화면은 처음 빌드할 때 자동으로 준비한다.
 
 ```powershell
 dotnet build
