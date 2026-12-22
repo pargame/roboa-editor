@@ -100,8 +100,8 @@
     </ItemGroup>
   </Target>
 
-  <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 받아 오는 편집기 본체(vendor\editors\<이름>\)를
-       앱의 editors\<이름>\ 한 폴더에 모은다. 본체는 처음 빌드할 때 scripts\fetch-<이름>-editor.ps1로 묶는다. -->
+  <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 묶는 본체(vendor\editors\<이름>\)를
+       앱의 editors\<이름>\ 한 폴더에 모은다. -->
   <PropertyGroup>
     <WebEditorVendor>$(MSBuildProjectDirectory)\..\..\vendor\editors</WebEditorVendor>
   </PropertyGroup>
@@ -115,13 +115,22 @@
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(HangulEditorScript)&quot; -Destination &quot;$(WebEditorVendor)\hangul&quot;" />
   </Target>
 
-  <!-- Word 편집기 본체는 web\word-editor의 소스를 묶어 만든다. 소스가 묶어 둔 것보다 새로우면 다시 묶는다. -->
+  <!-- web\ 아래 우리가 묶는 페이지. 소스가 묶어 둔 것보다 새로우면 다시 묶는다. -->
+  <PropertyGroup>
+    <WebSource>$(MSBuildProjectDirectory)\..\..\web</WebSource>
+    <BundleWebEditor>powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\bundle-web-editor.ps1&quot;</BundleWebEditor>
+  </PropertyGroup>
   <ItemGroup>
-    <WordEditorSource Include="$(MSBuildProjectDirectory)\..\..\web\word-editor\src\**\*;$(MSBuildProjectDirectory)\..\..\web\word-editor\build.mjs;$(MSBuildProjectDirectory)\..\..\web\word-editor\package-lock.json" />
+    <WordEditorSource Include="$(WebSource)\shared\*;$(WebSource)\word-editor\src\**\*;$(WebSource)\word-editor\build.mjs;$(WebSource)\word-editor\package-lock.json" />
+    <ModelViewerSource Include="$(WebSource)\shared\*;$(WebSource)\model-viewer\src\**\*;$(WebSource)\model-viewer\build.mjs;$(WebSource)\model-viewer\package-lock.json" />
   </ItemGroup>
 
   <Target Name="BundleWordEditor" BeforeTargets="BeforeBuild" Inputs="@(WordEditorSource)" Outputs="$(WebEditorVendor)\word\editor.js">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-word-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\word&quot;" />
+    <Exec Command="$(BundleWebEditor) -Name word-editor -Destination &quot;$(WebEditorVendor)\word&quot;" />
+  </Target>
+
+  <Target Name="BundleModelViewer" BeforeTargets="BeforeBuild" Inputs="@(ModelViewerSource)" Outputs="$(WebEditorVendor)\model\viewer.js">
+    <Exec Command="$(BundleWebEditor) -Name model-viewer -Destination &quot;$(WebEditorVendor)\model&quot;" />
   </Target>
 
   <Target Name="CollectWebEditorFiles">

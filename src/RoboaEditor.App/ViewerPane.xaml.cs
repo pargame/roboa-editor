@@ -15,7 +15,7 @@ namespace RoboaEditor.App;
 /// </summary>
 public partial class ViewerPane : UserControl
 {
-    private enum MediaKind { None, Video, Image, Document, Table }
+    private enum MediaKind { None, Video, Image, Document, Table, Model }
 
     private const string PlayGlyph = "";
     private const string PauseGlyph = "";
@@ -185,7 +185,7 @@ public partial class ViewerPane : UserControl
         return open(path);
     }
 
-    /// <summary>파일의 종류와 여는 방법. 같은 확장자를 여럿이 맡으면 동영상 엔진, 사진 디코더, 문서 엔진, 표 순서로 고른다. 열 수 없는 파일이면 None이다.</summary>
+    /// <summary>파일의 종류와 여는 방법. 같은 확장자를 여럿이 맡으면 동영상 엔진, 사진 디코더, 문서 엔진, 표, 3D 모델 순서로 고른다. 열 수 없는 파일이면 None이다.</summary>
     private (MediaKind Kind, Func<string, Task>? Open) OpenerOf(string path)
     {
         var extension = Path.GetExtension(path);
@@ -198,6 +198,7 @@ public partial class ViewerPane : UserControl
         if (_plugins.FindImage(extension) is { } image) return (MediaKind.Image, file => OpenImageAsync(image, file));
         if (_plugins.FindDocument(extension) is { } document) return (MediaKind.Document, file => OpenDocumentAsync(document, file));
         if (_plugins.FindTable(extension) is { } table) return (MediaKind.Table, file => OpenTableAsync(table, file));
+        if (WebEditor.FindViewer(extension) is { } viewer) return (MediaKind.Model, file => OpenModelAsync(viewer, file));
         return (MediaKind.None, null);
     }
 
@@ -451,7 +452,7 @@ public partial class ViewerPane : UserControl
         if (ClipMode) ShowClipPanel(false);
         if (kind != MediaKind.Image) ShowPhotoPanel(false);
         RefreshPins();
-        if (kind != MediaKind.Document && _webActive) ClearWebEditor();
+        if (kind is not (MediaKind.Document or MediaKind.Model) && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
@@ -703,13 +704,15 @@ public partial class ViewerPane : UserControl
         var image = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().ToList();
         var document = _plugins.DocumentRenderers.SelectMany(p => p.Extensions).Distinct().ToList();
         var table = _plugins.TableFormats.SelectMany(p => p.Extensions).Distinct().ToList();
+        var model = WebEditor.All.SelectMany(e => e.Views).Distinct().ToList();
         static string Pattern(IEnumerable<string> extensions) => string.Join(";", extensions.Select(e => "*" + e));
 
-        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image).Concat(document).Concat(table))}" };
+        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image).Concat(document).Concat(table).Concat(model))}" };
         if (video.Count > 0) filters.Add($"동영상·음악|{Pattern(video)}");
         if (image.Count > 0) filters.Add($"사진|{Pattern(image)}");
         if (document.Count > 0) filters.Add($"문서|{Pattern(document)}");
         if (table.Count > 0) filters.Add($"표|{Pattern(table)}");
+        if (model.Count > 0) filters.Add($"3D 모델|{Pattern(model)}");
         filters.Add("모든 파일|*.*");
 
         var picked = FileDialogs.Open(Host, string.Join("|", filters), folder: Path.GetDirectoryName(_currentPath), many: true);

@@ -485,5 +485,5 @@ $RECYCLE.BIN/
 plugins/*/native/
 dist/
 
-# Web editors are downloaded or bundled by scripts/fetch-<name>-editor.ps1 at build time
+# Web editors are downloaded or bundled by scripts/fetch-hangul-editor.ps1 and scripts/bundle-web-editor.ps1 at build time
 vendor/

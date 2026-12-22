@@ -37,7 +37,7 @@ public partial class ViewerPane
 
     private Edits? OwnEdits =>
         _table is not null ? EditedTable
-        : _webActive ? EditedWeb
+        : _webActive && _kind == MediaKind.Document ? EditedWeb
         : TextEditing ? EditedText
         // 붙여 넣은 사진은 고치기 화면을 닫아도 저장하지 않은 것으로 남는다.
         : PhotoMode || PhotoUnsaved || _temporary is not null && CanEditPhoto ? EditedPhoto

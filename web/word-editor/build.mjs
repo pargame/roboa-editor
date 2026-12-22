@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, '..', '..', 'vendor', 'editors', 'word');
+const out = process.argv[2] ?? join(here, '..', '..', 'vendor', 'editors', 'word');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 

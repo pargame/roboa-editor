@@ -12,7 +12,7 @@ public partial class ViewerPane
 {
     private void ShowSaveMenu()
     {
-        if (_kind == MediaKind.None || _currentPath is null || _converting) return;
+        if (_kind is MediaKind.None or MediaKind.Model || _currentPath is null || _converting) return;
         // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
         if (!SavedFirst("내용으로 다른 형식으로 저장해요", ShowSaveMenu) || !PhotoSettled(ShowSaveMenu)) return;
         Shell?.ShowMenu(BuildSaveMenu(_currentPath).ToList());
@@ -27,7 +27,7 @@ public partial class ViewerPane
         foreach (var item in SaveMenuItems()) yield return item;
         // 편집본은 저장하고 나서 바꾸거나 인쇄한다.
         if (_draft) yield break;
-        if (_kind is not (MediaKind.None or MediaKind.Table) && _currentPath is not null && !TextEditing)
+        if (_kind is not (MediaKind.None or MediaKind.Table or MediaKind.Model) && _currentPath is not null && !TextEditing)
             yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, EditedFile is null ? "Ctrl+S" : null);
         if (CanPrint && !TextEditing) yield return Item("인쇄", Print, gesture: "Ctrl+P");
     }

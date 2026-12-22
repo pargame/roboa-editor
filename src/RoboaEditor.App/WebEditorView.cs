@@ -12,10 +12,11 @@ namespace RoboaEditor.App;
 /// <summary>
 /// 웹으로 만든 문서 편집기 하나. 앱 폴더의 editors\&lt;이름&gt;\editor.json이 편집기 이름, 첫 화면 파일, 여는 확장자와
 /// 그 확장자를 저장할 때 쓸 형식, 편집기가 인터넷에서 받아도 되는 곳(allowedHosts, 글꼴 등)을 적는다.
+/// 고치지 않고 보기만 하는 화면(3D 모델)은 formats 대신 views에 여는 확장자를 적는다.
 /// 앱은 확장자를 직접 알지 않고 이 목록에서 찾는다.
 /// </summary>
 internal sealed record WebEditor(string Name, string Folder, string Entry, IReadOnlyDictionary<string, string> Formats,
-    IReadOnlySet<string> AllowedHosts)
+    IReadOnlyList<string> Views, IReadOnlySet<string> AllowedHosts)
 {
     /// <summary>편집기 폴더를 내어 주는 가상 주소. 편집기 파일이 / 아래 경로를 쓰므로 폴더마다 주소를 따로 둔다.</summary>
     public string HostName => $"{Path.GetFileName(Folder).ToLowerInvariant()}.editor.roboa";
@@ -34,9 +35,14 @@ internal sealed record WebEditor(string Name, string Folder, string Entry, IRead
         return editor is not null && WebEditorView.IsAvailable ? editor : null;
     }
 
-    private static IReadOnlyList<WebEditor> Load()
+    /// <summary>이 확장자를 보여 주는 화면. 이 PC에 WebView2 엔진이 없어도 돌려주므로 띄울 때 따로 본다.</summary>
+    public static WebEditor? FindViewer(string extension) =>
+        All.FirstOrDefault(e => e.Views.Contains(extension, StringComparer.OrdinalIgnoreCase));
+
+    private static IReadOnlyList<WebEditor> Load() => Load(Path.Combine(AppContext.BaseDirectory, "editors"));
+
+    internal static IReadOnlyList<WebEditor> Load(string root)
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "editors");
         if (!Directory.Exists(root)) return [];
         var editors = new List<WebEditor>();
         foreach (var manifest in Directory.EnumerateFiles(root, "editor.json", SearchOption.AllDirectories))
@@ -47,12 +53,11 @@ internal sealed record WebEditor(string Name, string Folder, string Entry, IRead
                 var folder = Path.GetDirectoryName(manifest)!;
                 var entry = json.RootElement.GetProperty("entry").GetString()!;
                 if (!File.Exists(Path.Combine(folder, entry))) continue;
-                var formats = json.RootElement.GetProperty("formats").EnumerateObject()
-                    .ToDictionary(p => p.Name.ToLowerInvariant(), p => p.Value.GetString()!);
-                var hosts = json.RootElement.TryGetProperty("allowedHosts", out var allowed)
-                    ? allowed.EnumerateArray().Select(h => h.GetString()!).ToHashSet(StringComparer.OrdinalIgnoreCase)
-                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                editors.Add(new WebEditor(json.RootElement.GetProperty("name").GetString()!, folder, entry, formats, hosts));
+                var formats = json.RootElement.TryGetProperty("formats", out var saved)
+                    ? saved.EnumerateObject().ToDictionary(p => p.Name.ToLowerInvariant(), p => p.Value.GetString()!)
+                    : [];
+                editors.Add(new WebEditor(json.RootElement.GetProperty("name").GetString()!, folder, entry, formats,
+                    List(json.RootElement, "views"), List(json.RootElement, "allowedHosts").ToHashSet(StringComparer.OrdinalIgnoreCase)));
             }
             catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
             {
@@ -60,6 +65,9 @@ internal sealed record WebEditor(string Name, string Folder, string Entry, IRead
             }
         }
         return editors;
+
+        static List<string> List(JsonElement manifest, string name) =>
+            manifest.TryGetProperty(name, out var items) ? [.. items.EnumerateArray().Select(i => i.GetString()!)] : [];
     }
 }
 
@@ -71,6 +79,8 @@ internal sealed record WebEditor(string Name, string Folder, string Entry, IRead
 internal sealed class WebEditorView : IDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
+    // 보기 화면이 파일 내용을 받아 가는 가상 주소. 큰 파일을 메시지에 글자로 싣지 않으려고 따로 둔다.
+    private const string FileHost = "file.editor.roboa";
     private static Task<CoreWebView2Environment>? _environment;
 
     private readonly WebView2 _view = new() { AllowExternalDrop = false };
@@ -78,6 +88,7 @@ internal sealed class WebEditorView : IDisposable
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _starting;
     private int _nextId;
+    private byte[]? _served;
 
     public WebEditorView(WebEditor editor) => Editor = editor;
 
@@ -159,6 +170,12 @@ internal sealed class WebEditorView : IDisposable
         {
             if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
             if (uri.Host.Equals(Editor.HostName, StringComparison.OrdinalIgnoreCase) || Editor.AllowedHosts.Contains(uri.Host)) return;
+            if (uri.Host == FileHost && _served is { } served)
+            {
+                e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(served), 200, "OK",
+                    $"Access-Control-Allow-Origin: https://{Editor.HostName}\nContent-Type: application/octet-stream");
+                return;
+            }
             e.Response = core.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
         };
         core.Navigate($"https://{Editor.HostName}/{Editor.Entry}");
@@ -279,6 +296,22 @@ internal sealed class WebEditorView : IDisposable
         var bytes = await Task.Run(() => RoboaEditor.Core.SharedFile.ReadAllBytes(path));
         var result = await CallAsync("load", new { name = Path.GetFileName(path), data = Convert.ToBase64String(bytes) });
         return result.GetProperty("pageCount").GetInt32();
+    }
+
+    /// <summary>보기 화면에 파일을 띄우고, 화면이 알려 준 것(부품 수, 크기 등)을 돌려준다.</summary>
+    public async Task<JsonElement> ShowAsync(string path)
+    {
+        var bytes = await Task.Run(() => RoboaEditor.Core.SharedFile.ReadAllBytes(path));
+        _served = bytes;
+        try
+        {
+            return await CallAsync("load", new { name = Path.GetFileName(path), url = $"https://{FileHost}/{Guid.NewGuid():N}" });
+        }
+        finally
+        {
+            // 그사이 다른 파일을 띄우기 시작했으면 그것을 둔다.
+            if (_served == bytes) _served = null;
+        }
     }
 
     /// <summary>편집기의 지금 문서를 format(hwp, hwpx 등) 파일 내용으로 꺼낸다.</summary>

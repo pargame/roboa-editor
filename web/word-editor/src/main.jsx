@@ -1,32 +1,16 @@
-// 앱(WebEditorView)과 docx-editor.dev 사이를 잇는 페이지. 앱이 보낸 요청({ id, method, params })을 편집기로 옮기고
-// 결과를 { kind: 'reply', id, ok, result | error }로 돌려준다. 그 밖에 알리는 것: ready, failed, dirty, key.
+// 앱(WebEditorView)과 docx-editor.dev 사이를 잇는 페이지. 주고받는 길은 web/shared/host.js에 있다.
 // 요청: load, export, saved, 그리고 AI 연동이 쓰는 read, edit(document.js).
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import '@docx-editor.dev/core/styles/editor.css';
+import { forwardKeys, send, serve } from '../../shared/host.js';
 import './chrome.css';
 import { fitChromePill } from './chrome.js';
 import { createDocumentAccess } from './document.js';
 
-const host = window.chrome.webview;
-const send = (message) => host.postMessage(message);
-
-// 앱이 맡는 단축키. 편집기 안에 포커스가 있으면 앱 창이 키를 받지 못하므로 여기서 가로채 넘긴다.
-// e.code로 견주어 한글 입력 상태(예: Ctrl+ㄴ)에서도 같은 키로 본다.
-const appKeys = new Set(['KeyS', 'KeyO', 'KeyP', 'KeyW', 'KeyT', 'KeyN', 'Tab', 'F4']);
-window.addEventListener('keydown', (e) => {
-  const control = e.ctrlKey || e.metaKey;
-  const take = (control && appKeys.has(e.code)) || e.code === 'F11';
-  // Esc는 편집기 대화상자도 닫아야 하므로 막지 않고 알리기만 한다(앱은 전체 화면일 때만 쓴다).
-  if (!take && e.code !== 'Escape') return;
-  if (take) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  }
-  send({ kind: 'key', code: e.code, ctrl: control, shift: e.shiftKey, alt: e.altKey });
-}, true);
+forwardKeys();
 
 // Ctrl+휠로 확대·축소한다. 편집기는 Ctrl+= / Ctrl+- / Ctrl+0만 받으므로 휠은 여기서 배율로 바꾼다. 한 칸에 약 1.16배.
 window.addEventListener('wheel', (e) => {
@@ -117,16 +101,6 @@ const methods = {
   },
 };
 
-host.addEventListener('message', async (event) => {
-  const { id, method, params } = event.data ?? {};
-  if (!methods[method]) return;
-  try {
-    send({ kind: 'reply', id, ok: true, result: await methods[method](params ?? {}) });
-  } catch (error) {
-    send({ kind: 'reply', id, ok: false, error: String(error?.message ?? error) });
-  }
-});
-
-window.addEventListener('error', (e) => send({ kind: 'failed', message: String(e.message) }));
+serve(methods);
 createRoot(document.getElementById('root')).render(<App />);
 fitChromePill();

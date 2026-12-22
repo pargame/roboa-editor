@@ -1,0 +1,5 @@
+{
+  "name": "3D 모델",
+  "entry": "roboa-host.html",
+  "views": [".step", ".stp"]
+}

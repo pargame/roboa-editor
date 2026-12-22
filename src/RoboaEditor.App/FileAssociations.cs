@@ -26,6 +26,8 @@ internal static class FileAssociations
     private static string ImageProgId => $"{ProgIdPrefix}.Image";
     private static string DocumentProgId => $"{ProgIdPrefix}.Document";
     private static string TableProgId => $"{ProgIdPrefix}.Table";
+    private static string ModelProgId => $"{ProgIdPrefix}.Model";
+    private static string[] ProgIds => [VideoProgId, ImageProgId, DocumentProgId, TableProgId, ModelProgId];
     // 등록할 때의 앱 버전. 새 버전이 여는 파일 종류가 늘었을 때 다시 등록하려고 적어 둔다.
     private const string VersionValue = "RegisteredVersion";
 
@@ -93,6 +95,7 @@ internal static class FileAssociations
     public static void Register(PluginHost plugins)
     {
         var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ext in WebEditor.All.SelectMany(e => e.Views)) map[ext] = ModelProgId;
         foreach (var ext in plugins.TableFormats.SelectMany(p => p.Extensions)) map[ext] = TableProgId;
         foreach (var ext in plugins.DocumentRenderers.SelectMany(p => p.Extensions)) map[ext] = DocumentProgId;
         foreach (var ext in plugins.ImageDecoders.SelectMany(p => p.Extensions)) map[ext] = ImageProgId;
@@ -107,6 +110,7 @@ internal static class FileAssociations
         CreateProgId(ImageProgId, "사진 파일", open, icon);
         CreateProgId(DocumentProgId, "문서 파일", open, icon);
         CreateProgId(TableProgId, "표 파일", open, icon);
+        CreateProgId(ModelProgId, "3D 모델 파일", open, icon);
 
         using (var app = Registry.CurrentUser.CreateSubKey($@"Software\Classes\Applications\{ExeName}"))
         {
@@ -125,7 +129,7 @@ internal static class FileAssociations
         using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesPath))
         {
             caps.SetValue("ApplicationName", DisplayName);
-            caps.SetValue("ApplicationDescription", "동영상, 사진, 문서, 표를 한 창에서 보고 한글·Word·텍스트 문서와 CSV·엑셀 표를 고치는 편집기");
+            caps.SetValue("ApplicationDescription", "동영상, 사진, 문서, 표, 3D 모델을 한 창에서 보고 한글·Word·텍스트 문서와 CSV·엑셀 표를 고치는 편집기");
             caps.SetValue("ApplicationIcon", icon);
             using var assoc = caps.CreateSubKey("FileAssociations");
             foreach (var (ext, progId) in map) assoc.SetValue(ext, progId);
@@ -148,16 +152,10 @@ internal static class FileAssociations
         foreach (var ext in extensions)
         {
             using var openWith = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{ext}\OpenWithProgids", writable: true);
-            openWith?.DeleteValue(VideoProgId, throwOnMissingValue: false);
-            openWith?.DeleteValue(ImageProgId, throwOnMissingValue: false);
-            openWith?.DeleteValue(DocumentProgId, throwOnMissingValue: false);
-            openWith?.DeleteValue(TableProgId, throwOnMissingValue: false);
+            foreach (var progId in ProgIds) openWith?.DeleteValue(progId, throwOnMissingValue: false);
         }
 
-        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{VideoProgId}", throwOnMissingSubKey: false);
-        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{ImageProgId}", throwOnMissingSubKey: false);
-        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{DocumentProgId}", throwOnMissingSubKey: false);
-        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{TableProgId}", throwOnMissingSubKey: false);
+        foreach (var progId in ProgIds) Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{progId}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\Applications\{ExeName}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\{AppKey}", throwOnMissingSubKey: false);
         // 이름이 바뀌었어도 이전 등록이 남지 않도록 이름이 아니라 가리키는 경로로 찾아 지운다.

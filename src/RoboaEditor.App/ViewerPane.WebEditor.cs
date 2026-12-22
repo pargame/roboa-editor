@@ -152,6 +152,8 @@ public partial class ViewerPane
             case Key.S when control: SaveByKey(modifiers); return true;
             case Key.O when control: ShowOpenDialog(); return true;
             case Key.P when control: Print(); return true;
+            case Key.PageUp when _kind == MediaKind.Model: Navigate(-1); return true;
+            case Key.PageDown when _kind == MediaKind.Model: Navigate(1); return true;
             case Key.F11: RequestFullscreen(); return true;
             case Key.Escape when _fullscreen: RequestFullscreen(); return true;
             default: return Shell?.HandleShortcut(key, modifiers) == true;

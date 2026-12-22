@@ -4,7 +4,7 @@
   "root": {
     "id": "root",
     "title": "로보아 에디터",
-    "sub": "동영상·사진·문서·표를 한 창에서 보고 고치는 Windows 편집기",
+    "sub": "동영상·사진·문서·표·3D 모델을 한 창에서 보고 고치는 Windows 편집기",
     "source": [
       "Directory.Build.props",
       "RoboaEditor.slnx",
@@ -792,10 +792,15 @@
       {
         "id": "view",
         "title": "열고 보기",
-        "sub": "동영상·사진·문서·표를 한 창에서 본다",
+        "sub": "동영상·사진·문서·표·3D 모델을 한 창에서 본다",
         "source": [
           "src/RoboaEditor.App/ViewerPane.xaml.cs",
-          "src/RoboaEditor.App/ViewerPane.xaml"
+          "src/RoboaEditor.App/ViewerPane.xaml",
+          "src/RoboaEditor.App/ViewerPane.Model.cs",
+          "web/model-viewer/src/main.js",
+          "web/model-viewer/src/scene.js",
+          "web/model-viewer/src/model.js",
+          "web/model-viewer/src/structure.js"
         ],
         "children": [
           {
@@ -817,11 +822,12 @@
               "plugins/RoboaEditor.Plugin.Csv/CsvFormat.cs",
               "plugins/RoboaEditor.Plugin.Excel/ExcelFormat.cs",
               "src/RoboaEditor.App/WebEditors/hangul/editor.json",
-              "src/RoboaEditor.App/WebEditors/word/editor.json"
+              "src/RoboaEditor.App/WebEditors/word/editor.json",
+              "src/RoboaEditor.App/WebEditors/model/editor.json"
             ],
             "body": [
               "앱은 실행 폴더 아래 plugins\\<이름>\\<이름>.dll 규칙으로 플러그인을 동적으로 불러온다. 플러그인 폴더를 넣고 빼는 것만으로 동영상 엔진·사진 디코더·문서 엔진·표 형식을 붙이고 뗄 수 있다. 동영상 엔진(IVideoBackend)은 화면과 재생 상태를 하나씩 가지므로 탭마다 PluginHost.Fork로 새 인스턴스를 만들고, 나머지 플러그인은 모든 탭이 함께 쓴다.",
-              "파일의 종류와 여는 방법은 ViewerPane.OpenerOf가 정한다. 같은 확장자를 여러 플러그인이 맡으면 동영상·음악, 사진, 문서, 표 순서로 먼저 찾은 엔진을 쓴다. 지원하는 플러그인이 없는 확장자를 열면 상태 줄에 알리고 업데이트를 제안한다.",
+              "파일의 종류와 여는 방법은 ViewerPane.OpenerOf가 정한다. 같은 확장자를 여러 플러그인이 맡으면 동영상·음악, 사진, 문서, 표 순서로 먼저 찾은 엔진을 쓰고, 맡는 플러그인이 없으면 웹 보기 화면(WebEditor.FindViewer)을 찾는다. 지원하는 플러그인이 없는 확장자를 열면 상태 줄에 알리고 업데이트를 제안한다.",
               {
                 "head": [
                   "종류",
@@ -873,6 +879,11 @@
                     "표 · 엑셀 (2)",
                     ".xlsx, .xls",
                     "RoboaEditor.Plugin.Excel (ExcelFormat, ClosedXML; .xls는 Excel 변환)"
+                  ],
+                  [
+                    "3D 모델 (2)",
+                    ".step, .stp",
+                    "웹 보기 화면(WebEditors/model, occt-import-js·three.js). 플러그인이 아니라 editor.json의 views로 찾는다"
                   ]
                 ]
               }
@@ -884,7 +895,7 @@
               ],
               [
                 "우선순위(OpenerOf)",
-                "동영상·음악 → 사진 → 문서 → 표"
+                "동영상·음악 → 사진 → 문서 → 표 → 3D 모델"
               ],
               [
                 "웹 편집기 대상",
@@ -1161,7 +1172,8 @@
             "source": [
               "src/RoboaEditor.App/ViewerPane.Zoom.cs",
               "src/RoboaEditor.App/WebEditorView.cs",
-              "web/word-editor/src/main.jsx"
+              "web/word-editor/src/main.jsx",
+              "web/model-viewer/src/scene.js"
             ],
             "body": [
               "확대·축소는 사진, 문서, 표, 글 고치기, 한글·Word 편집기에서 모두 Ctrl+휠로 하고, 표를 뺀 화면에서는 Ctrl+= / Ctrl+-로 한 단계씩(1.25배), Ctrl+0으로 원래 크기로 돌아간다. 표는 엑셀처럼 Ctrl+= / Ctrl+-가 행 추가·삭제이므로 Ctrl+휠과 Ctrl+0만 쓴다. 배율이 바뀌면 앱이 직접 확대하는 화면에서는 상태 줄에 '배율 N%'를 잠깐 띄우고, 다른 파일을 열면 원래 크기로 되돌린다.",
@@ -1198,6 +1210,12 @@
                     "Ctrl+휠, Ctrl+= / -, Ctrl+0 (Word Ctrl+휠은 main.jsx)",
                     "Word Ctrl+휠 25~500%",
                     "편집기 자체 배율 (WebView2 기본 확대 비활성)"
+                  ],
+                  [
+                    "3D 모델",
+                    "휠, Ctrl+= / -, Ctrl+0",
+                    "모델 크기에 맞춘 거리",
+                    "커서 쪽으로 카메라를 옮김 (scene.js)"
                   ]
                 ]
               }
@@ -1232,7 +1250,9 @@
               "src/RoboaEditor.App/ViewerPane.Photo.cs",
               "src/RoboaEditor.App/ViewerPane.Stamp.cs",
               "src/RoboaEditor.App/WebEditors/hangul/roboa-host.html",
-              "web/word-editor/src/main.jsx"
+              "web/word-editor/src/main.jsx",
+              "web/shared/host.js",
+              "web/model-viewer/src/main.js"
             ],
             "body": [
               "창 공통 단축키(Ctrl+T 새 탭, Ctrl+W·Ctrl+F4 탭 닫기, Ctrl+Tab·Ctrl+Shift+Tab 탭 전환, Ctrl+Shift+A AI 채팅)는 MainWindow.HandleShortcut이 먼저 처리하고, 나머지는 현재 탭의 ViewerPane.HandleKey가 파일 종류와 편집 모드에 따라 처리한다. AI 채팅 입력 칸에 포커스가 있을 때는 탭 단축키를 막는다.",
@@ -1332,7 +1352,8 @@
                 ]
               },
               "표·웹 편집기·글 고치기에서는 글자와 방향키·Enter를 입력에 써야 하므로 보기 전용 단축키(F·Enter 전체 화면, Space, 방향키 넘기기 등)를 쓰지 않는다. 세 화면 모두 F11로 전체 화면을 켜고 끄며(Esc로 나가기), Ctrl+S는 저장·Ctrl+Shift+S는 다른 이름으로 저장, Ctrl+O는 열기다. 표와 웹 편집기에서는 Ctrl+P 인쇄도 받는다.",
-              "표에서는 Ctrl+PageUp / Ctrl+PageDown으로 이전·다음 시트(시트가 하나면 이전·다음 표)를, Ctrl+Shift+PageUp / Ctrl+Shift+PageDown으로 이전·다음 표를 넘긴다. 웹 편집기에서는 연결 페이지가 Ctrl+S·Ctrl+O·Ctrl+P·Ctrl+T·Ctrl+W·Ctrl+F4·Ctrl+Tab·F11·Esc를 앱으로 넘기며, 도장 모드에서는 방향키로 고른 도장을 1px(Shift는 10px) 옮기고, 사진 고치기에서는 실수로 사진이 넘어가지 않게 ← / → / PageUp / PageDown을 막는다. 구간 잘라 저장 패널이 열려 있으면 I로 시작·O로 끝을 잡고 Esc로 닫는다."
+              "표에서는 Ctrl+PageUp / Ctrl+PageDown으로 이전·다음 시트(시트가 하나면 이전·다음 표)를, Ctrl+Shift+PageUp / Ctrl+Shift+PageDown으로 이전·다음 표를 넘긴다. 웹 편집기에서는 연결 페이지가 Ctrl+S·Ctrl+O·Ctrl+P·Ctrl+T·Ctrl+W·Ctrl+F4·Ctrl+Tab·F11·Esc를 앱으로 넘기며, 도장 모드에서는 방향키로 고른 도장을 1px(Shift는 10px) 옮기고, 사진 고치기에서는 실수로 사진이 넘어가지 않게 ← / → / PageUp / PageDown을 막는다. 구간 잘라 저장 패널이 열려 있으면 I로 시작·O로 끝을 잡고 Esc로 닫는다.",
+              "3D 모델에서는 PageUp / PageDown으로 이전·다음 모델을 넘기고, Esc로 따로 보던 부품과 고른 부품을 차례로 푼다. 풀 것이 없을 때의 Esc와 Ctrl+O·F11·창 공통 단축키는 앱이 받는다."
             ],
             "facts": [
               [
@@ -1351,8 +1372,10 @@
           }
         ],
         "body": [
-          "로보아 에디터는 동영상·음악, 사진, 문서(PDF·AI·한글·Word·마크다운·텍스트), 표(CSV·TSV·엑셀)를 한 창에서 열어 본다. 창 아래 조작 막대에는 재생·정지·되감기·배속·쪽 넘기기·이전·다음 파일처럼 보기에 바로 쓰는 기본 단추만 눈에 띄게 두고, 파일 종류에 맞춰 필요한 단추만 표시한다.",
-          "파일 형식별 엔진은 앱 본체와 분리된 플러그인으로 구성한다. 아래 블록에서 열 수 있는 형식과 플러그인 구조, 종류별 보기 동작(동영상·사진·문서), 같은 폴더 내 파일 넘기기, 확대·축소, 단축키를 다룬다."
+          "로보아 에디터는 동영상·음악, 사진, 문서(PDF·AI·한글·Word·마크다운·텍스트), 표(CSV·TSV·엑셀), 3D 모델(STEP)을 한 창에서 열어 본다. 창 아래 조작 막대에는 재생·정지·되감기·배속·쪽 넘기기·이전·다음 파일처럼 보기에 바로 쓰는 기본 단추만 눈에 띄게 두고, 파일 종류에 맞춰 필요한 단추만 표시한다.",
+          "파일 형식별 엔진은 앱 본체와 분리된 플러그인으로 구성한다. 아래 블록에서 열 수 있는 형식과 플러그인 구조, 종류별 보기 동작(동영상·사진·문서), 같은 폴더 내 파일 넘기기, 확대·축소, 단축키를 다룬다.",
+          "3D 모델은 부품 목록과 모델을 나란히 보여 준다. 끌면 돌아가고 오른쪽 단추로 끌면 옮겨지며 휠로 확대한다. 부품이나 조립품을 누르면 이름과 크기(mm)가 뜨고, 두 번 누르거나 [이것만 보기]를 누르면 나머지를 흐리게 하고 그것만 크게 보여 준다. [분해]를 밀면 조립품마다 가운데에서 바깥으로 벌어진다. 목록의 체크를 끄면 부품 하나나 조립품을 통째로 숨기고, 맨 위 체크로 전체를 켜고 끈다. 입체·앞·옆·위에서 보거나, Y축이 위라서 누워 보이는 모델을 [세우기]로 세울 수도 있다.",
+          "STEP은 occt-import-js(OpenCASCADE)가 따로 도는 작업(worker.js)에서 읽는다. 이 엔진은 두 단계 아래의 조립품을 한 덩어리로 뭉치고 Creo 파일의 부품 이름을 SOLID로 돌려주므로, 이름과 조립 구조는 STEP 글에서 직접 읽어(structure.js) 형상 수와 면 수가 모두 맞을 때만 붙인다. 어긋나면 엔진이 준 구조를 쓴다. 부품을 다른 파일로 나눠 둔 조립 파일은 열지 못한다."
         ],
         "facts": [
           [
@@ -1361,7 +1384,7 @@
           ],
           [
             "화면 전환",
-            "동영상(VideoSlot), 사진·쪽 보기(PageHost), 웹 편집기(WebEditorSlot), 표(TableHost), 이어 보기·글 고치기(TextEditHost)"
+            "동영상(VideoSlot), 사진·쪽 보기(PageHost), 웹 편집기·3D 모델(WebEditorSlot), 표(TableHost), 이어 보기·글 고치기(TextEditHost)"
           ]
         ],
         "at": [
@@ -1604,7 +1627,7 @@
                   "web/word-editor/src/main.jsx",
                   "web/word-editor/build.mjs",
                   "web/word-editor/package.json",
-                  "scripts/fetch-word-editor.ps1",
+                  "scripts/bundle-web-editor.ps1",
                   "src/RoboaEditor.App/RoboaEditor.App.csproj"
                 ],
                 "children": [
@@ -1671,7 +1694,7 @@
                 ],
                 "body": [
                   "Word 편집기는 web/word-editor/에서 @docx-editor.dev/react·core·fonts와 React를 esbuild로 한 파일(editor.js, editor.css)에 묶어 쓴다. src/main.jsx가 DocxEditor를 마운트하고 onChange(외부 소스가 아닌 편집)로 dirty를 알리며, ref.current.save()로 문서 바이트를 꺼낸다. Ctrl+휠 확대·축소는 편집기가 직접 받지 않으므로 main.jsx가 휠 이벤트를 가로채 0.25~5배 범위로 editor.setZoom을 호출한다.",
-                  "번들 결과물은 저장소에 넣지 않고 빌드 시 scripts/fetch-word-editor.ps1과 web/word-editor/build.mjs가 vendor\\editors\\word\\에 만든다. Node.js가 필요하며, npm ci는 package-lock.json이 node_modules\\.package-lock.json보다 새로울 때만 다시 실행한다. RoboaEditor.App.csproj의 BundleWordEditor 타깃이 web/word-editor/src/**, build.mjs, package-lock.json의 변경을 감지해 소스가 새로우면 자동으로 다시 묶고, WebEditors\\word\\와 합쳐 editors\\word\\에 넣는다.",
+                  "번들 결과물은 저장소에 넣지 않고 빌드 시 scripts/bundle-web-editor.ps1과 web/word-editor/build.mjs가 vendor\\editors\\word\\에 만든다. Node.js가 필요하며, npm ci는 package-lock.json이 node_modules\\.package-lock.json보다 새로울 때만 다시 실행한다. RoboaEditor.App.csproj의 BundleWordEditor 타깃이 web/word-editor/src/**, build.mjs, package-lock.json의 변경을 감지해 소스가 새로우면 자동으로 다시 묶고, WebEditors\\word\\와 합쳐 editors\\word\\에 넣는다.",
                   "build.mjs는 글꼴 패키지(@docx-editor.dev/fonts)가 import.meta.url 기준 ../assets/에서 글꼴을 찾는 규칙에 맞춰 editor.js를 폴더 최상위에 두고 assets/를 바로 아래에 복사하며, 패키지와 글꼴 라이선스 파일도 licenses/에 함께 담는다."
                 ],
                 "facts": [
@@ -1710,7 +1733,8 @@
                   "src/RoboaEditor.App/WebEditors/hangul/roboa-host.html",
                   "web/word-editor/src/main.jsx",
                   "src/RoboaEditor.App/ViewerPane.WebEditor.cs",
-                  "src/RoboaEditor.App/MainWindow.xaml.cs"
+                  "src/RoboaEditor.App/MainWindow.xaml.cs",
+                  "web/shared/host.js"
                 ],
                 "body": [
                   "WebEditorView는 편집기 폴더를 가상 호스트 https://<폴더명>.editor.roboa/로 매핑하고 진입 페이지(roboa-host.html)를 연다. 앱과 페이지 사이는 WebView2의 PostWebMessageAsJson / window.chrome.webview.postMessage로 JSON 메시지를 주고받는다.",
@@ -1725,6 +1749,11 @@
                         "앱 → 편집기",
                         "load { name, data(base64) }",
                         "파일 바이트를 편집기에 넣고 pageCount 응답"
+                      ],
+                      [
+                        "앱 → 3D 모델",
+                        "load { name, url }",
+                        "파일을 받아 갈 주소를 주고 부품 수·크기 응답"
                       ],
                       [
                         "앱 → 편집기",
@@ -1763,7 +1792,8 @@
                       ]
                     ]
                   },
-                  "웹 편집기 안에 포커스가 있으면 WPF 창이 키를 받지 못하므로, 연결 페이지가 keydown 캡처 단계에서 KeyboardEvent.code 기준으로 앱 단축키를 가로채 key 메시지로 넘긴다. e.code를 쓰므로 한글 입력 상태(예: Ctrl+ㄴ)에서도 동작한다. 넘긴 키는 ViewerPane.HandleWebEditorKey가 Ctrl+S·Ctrl+Shift+S(저장·다른 이름으로 저장), Ctrl+O(열기), Ctrl+P(인쇄), F11·Esc(전체 화면)를 처리하고, 나머지는 MainWindow.HandleShortcut(Ctrl+Tab·Ctrl+Shift+Tab, Ctrl+T, Ctrl+W, Ctrl+F4)으로 넘긴다. Esc는 편집기 대화 상자도 닫아야 하므로 페이지에서 preventDefault 하지 않고 알리기만 한다."
+                  "웹 편집기 안에 포커스가 있으면 WPF 창이 키를 받지 못하므로, 연결 페이지가 keydown 캡처 단계에서 KeyboardEvent.code 기준으로 앱 단축키를 가로채 key 메시지로 넘긴다. e.code를 쓰므로 한글 입력 상태(예: Ctrl+ㄴ)에서도 동작한다. 넘긴 키는 ViewerPane.HandleWebEditorKey가 Ctrl+S·Ctrl+Shift+S(저장·다른 이름으로 저장), Ctrl+O(열기), Ctrl+P(인쇄), F11·Esc(전체 화면)를 처리하고, 나머지는 MainWindow.HandleShortcut(Ctrl+Tab·Ctrl+Shift+Tab, Ctrl+T, Ctrl+W, Ctrl+F4)으로 넘긴다. Esc는 편집기 대화 상자도 닫아야 하므로 페이지에서 preventDefault 하지 않고 알리기만 한다.",
+                  "Word 편집기와 3D 모델 페이지는 주고받는 코드를 web/shared/host.js로 함께 쓴다. 3D 모델은 파일이 클 수 있어 내용을 메시지에 싣지 않고, 앱이 여는 동안만 답하는 가상 주소(file.editor.roboa)에서 받아 가게 한다(WebEditorView.ShowAsync)."
                 ],
                 "facts": [
                   [
@@ -5892,7 +5922,7 @@
               "단일 실행 파일 릴리스를 켜면 창을 띄운 뒤 백그라운드에서 현재 사용자 레지스트리(HKCU)에 파일 열기 후보로 조용히 등록한다(App.RegisterQuietly, FileAssociations.EnsureRegistered). 관리자 권한은 필요 없다. 개발 빌드, 압축을 풀어 쓰는 형태, 알파 판은 자동 등록하지 않는다.",
               "등록이 완료되면 그 PC에 기본 앱이 없던 파일 종류(Office나 한글이 없는 PC의 엑셀·Word·한글 파일 등)는 바로 더블클릭으로 열리고, 탐색기의 '연결 프로그램'에도 나타난다. 등록은 기존 등록이 없거나 등록된 실행 파일이 사라졌을 때(파일을 옮기거나 지운 뒤 다시 켠 경우), 그리고 같은 실행 파일인데 버전(RegisteredVersion)이 달라졌을 때만 다시 한다. 다른 폴더에 받아 둔 같은 앱이 이미 등록을 맡고 있으면 건드리지 않는다.",
               "PDF·사진·동영상처럼 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램의 자동 변경을 막아 두었으므로 사용자가 직접 골라야 한다. 메뉴의 [기본 앱으로 설정]을 누르면 Windows 설정의 기본 앱 화면 가운데 이 앱의 항목을 열어 준다(FileAssociations.OpenDefaultAppsSettings, 알파 판에서는 메뉴에서 숨김). 등록 후 해당 종류의 파일을 처음 열 때 Windows가 어떤 앱으로 열지 한 번 묻기도 한다.",
-              "등록 시 불러온 플러그인의 Extensions를 모아 ProgID 4개와 확장자별 연결 정보를 기록한다. 같은 확장자를 여러 플러그인이 맡으면 동영상 → 사진 → 문서 → 표 순서가 우선한다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶이므로 실행 파일 이름이 바뀌어도 설정이 남도록 ProgID는 MediaPlayer.*를 유지한다. 앱을 지우기 전에 --unregister를 실행하면 이 등록을 모두 제거한다.",
+              "등록 시 불러온 플러그인의 Extensions와 웹 보기 화면의 views를 모아 ProgID 5개와 확장자별 연결 정보를 기록한다. 같은 확장자를 여러 플러그인이 맡으면 동영상 → 사진 → 문서 → 표 → 3D 모델 순서가 우선한다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶이므로 실행 파일 이름이 바뀌어도 설정이 남도록 ProgID는 MediaPlayer.*를 유지한다. 앱을 지우기 전에 --unregister를 실행하면 이 등록을 모두 제거한다.",
               {
                 "head": [
                   "항목",
@@ -5902,7 +5932,7 @@
                 "rows": [
                   [
                     "ProgID",
-                    "Software\\Classes\\MediaPlayer.{Media|Image|Document|Table}",
+                    "Software\\Classes\\MediaPlayer.{Media|Image|Document|Table|Model}",
                     "종류 이름, DefaultIcon, shell\\open\\command"
                   ],
                   [
@@ -5947,8 +5977,8 @@
                 "HKCU (현재 사용자, 관리자 권한 불필요)"
               ],
               [
-                "ProgID 4종",
-                "MediaPlayer.Media, MediaPlayer.Image, MediaPlayer.Document, MediaPlayer.Table"
+                "ProgID 5종",
+                "MediaPlayer.Media, MediaPlayer.Image, MediaPlayer.Document, MediaPlayer.Table, MediaPlayer.Model"
               ]
             ],
             "at": [
@@ -6386,7 +6416,7 @@
               ".gitignore"
             ],
             "body": [
-              "앱 본체와 공유 계약은 src/, 형식별 엔진은 plugins/, 자동 점검은 tests/, 빌드·패키징 스크립트는 scripts/, Word 웹 편집기 소스는 web/에 둔다. 빌드할 때 받아 오거나 묶는 외부 본체(plugins/*/native/, vendor/)와 패키징 산출물(dist/)은 저장소에 올리지 않는다.",
+              "앱 본체와 공유 계약은 src/, 형식별 엔진은 plugins/, 자동 점검은 tests/, 빌드·패키징 스크립트는 scripts/, Word 웹 편집기와 3D 모델 보기 화면의 소스는 web/에 둔다. 빌드할 때 받아 오거나 묶는 외부 본체(plugins/*/native/, vendor/)와 패키징 산출물(dist/)은 저장소에 올리지 않는다.",
               {
                 "head": [
                   "경로",
@@ -6399,7 +6429,7 @@
                   ],
                   [
                     "src/RoboaEditor.App/",
-                    "WPF 앱 본체: 창·탭(MainWindow, ViewerPane), 단일 인스턴스(SingleInstance), 메뉴·단추 꺼내기(ViewerPane.MenuBar, MenuPinDrag), 변환·구간 자르기(ViewerPane.Convert, ViewerPane.Clip), 글 고치기(ViewerPane.TextEdit), 확대·축소(ViewerPane.Zoom), 저장·편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 도장(ViewerPane.Stamp, Stamps), PDF 쓰기(PdfWriter), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors/), 플러그인 로더(PluginHost, PluginLoadContext), 기본 앱 등록(FileAssociations), 자동 업데이트(Updater, DesktopIcon), 인쇄(Printing, PrintQueues), 설정·테마·앱 정보(Settings, Themes, AppInfo). 하위 폴더로 표 편집(Table/), 명령 막대(Commands/), 사진 고치기(Photo/), 대화 상자(Dialogs/), AI 채팅(Agent/), MCP·자동화(Automation/)를 둔다"
+                    "WPF 앱 본체: 창·탭(MainWindow, ViewerPane), 단일 인스턴스(SingleInstance), 메뉴·단추 꺼내기(ViewerPane.MenuBar, MenuPinDrag), 변환·구간 자르기(ViewerPane.Convert, ViewerPane.Clip), 글 고치기(ViewerPane.TextEdit), 확대·축소(ViewerPane.Zoom), 저장·편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 도장(ViewerPane.Stamp, Stamps), PDF 쓰기(PdfWriter), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors/), 3D 모델(ViewerPane.Model), 플러그인 로더(PluginHost, PluginLoadContext), 기본 앱 등록(FileAssociations), 자동 업데이트(Updater, DesktopIcon), 인쇄(Printing, PrintQueues), 설정·테마·앱 정보(Settings, Themes, AppInfo). 하위 폴더로 표 편집(Table/), 명령 막대(Commands/), 사진 고치기(Photo/), 대화 상자(Dialogs/), AI 채팅(Agent/), MCP·자동화(Automation/)를 둔다"
                   ],
                   [
                     "plugins/RoboaEditor.Plugin.Mpv/",
@@ -6427,11 +6457,19 @@
                   ],
                   [
                     "scripts/",
-                    "외부 본체 준비(fetch-libmpv.ps1, fetch-hangul-editor.ps1, fetch-word-editor.ps1), 아이콘 생성(make-icon.ps1), 알파·릴리스 패키징(alpha.ps1, package.ps1)"
+                    "외부 본체 준비(fetch-libmpv.ps1, fetch-hangul-editor.ps1, bundle-web-editor.ps1), 아이콘 생성(make-icon.ps1), 알파·릴리스 패키징(alpha.ps1, package.ps1)"
                   ],
                   [
                     "web/word-editor/",
                     "Word 웹 편집기 페이지 소스(docx-editor.dev + React, esbuild로 묶음)"
+                  ],
+                  [
+                    "web/model-viewer/",
+                    "3D 모델 보기 페이지 소스(occt-import-js + three.js, esbuild로 묶음)와 그 점검(test/)"
+                  ],
+                  [
+                    "web/shared/",
+                    "두 페이지가 함께 쓰는, 앱과 주고받는 코드(host.js)"
                   ],
                   [
                     "vendor/",
@@ -6456,7 +6494,7 @@
             "source": [
               "src/RoboaEditor.App/RoboaEditor.App.csproj",
               "Directory.Build.props",
-              "scripts/fetch-word-editor.ps1"
+              "scripts/bundle-web-editor.ps1"
             ],
             "children": [
               {
@@ -6499,14 +6537,15 @@
               {
                 "id": "dev-build-fetch",
                 "title": "처음 빌드할 때 받는 것",
-                "sub": "libmpv와 웹 편집기 두 개",
+                "sub": "libmpv와 웹 화면 세 개",
                 "source": [
                   "scripts/fetch-libmpv.ps1",
                   "scripts/fetch-hangul-editor.ps1",
-                  "scripts/fetch-word-editor.ps1",
+                  "scripts/bundle-web-editor.ps1",
                   "plugins/RoboaEditor.Plugin.Mpv/RoboaEditor.Plugin.Mpv.csproj",
                   "src/RoboaEditor.App/RoboaEditor.App.csproj",
-                  "web/word-editor/build.mjs"
+                  "web/word-editor/build.mjs",
+                  "web/model-viewer/build.mjs"
                 ],
                 "body": [
                   "외부 바이너리와 웹 편집기 본체는 저장소에 넣지 않고, 처음 빌드할 때 BeforeBuild 타깃이 PowerShell 스크립트를 실행해 받아 오거나 묶는다. 웹 편집기는 저장소의 연결 파일(src/RoboaEditor.App/WebEditors/<이름>/)과 내려받거나 묶은 본체(vendor/editors/<이름>/)를 앱 출력의 editors\\<이름>\\ 폴더 하나로 합친다.",
@@ -6535,14 +6574,21 @@
                       ],
                       [
                         "Word 편집기",
-                        "scripts/fetch-word-editor.ps1",
+                        "scripts/bundle-web-editor.ps1",
                         "web/word-editor/에서 package-lock.json이 바뀐 경우에만 npm ci 실행 후 esbuild(build.mjs)로 docx-editor.dev·React·글꼴·라이선스 묶기",
                         "vendor/editors/word/",
                         "web/word-editor/의 src/, build.mjs, package-lock.json이 editor.js보다 새로우면 빌드가 자동으로 다시 묶음"
+                      ],
+                      [
+                        "3D 모델 보기",
+                        "scripts/bundle-web-editor.ps1",
+                        "web/model-viewer/에서 같은 방식으로 three.js를 묶고, STEP 엔진(LGPL)은 바꿔 끼울 수 있게 받은 파일 그대로 occt/에 복사",
+                        "vendor/editors/model/",
+                        "web/model-viewer/와 web/shared/의 소스가 viewer.js보다 새로우면 빌드가 자동으로 다시 묶음"
                       ]
                     ]
                   },
-                  "RoboaEditor.Plugin.Mpv.csproj는 native\\libmpv-2.dll이 없을 때 FetchLibmpv를, RoboaEditor.App.csproj는 웹 편집기 본체가 없거나 묶는 스크립트(한글)·소스(Word)가 본체보다 새로울 때 BundleHangulEditor와 BundleWordEditor를 실행한다.",
+                  "RoboaEditor.Plugin.Mpv.csproj는 native\\libmpv-2.dll이 없을 때 FetchLibmpv를, RoboaEditor.App.csproj는 웹 편집기 본체가 없거나 묶는 스크립트(한글)·소스(Word, 3D 모델)가 본체보다 새로울 때 BundleHangulEditor, BundleWordEditor, BundleModelViewer를 실행한다.",
                   {
                     "code": "powershell -ExecutionPolicy Bypass -File scripts/fetch-libmpv.ps1 -Destination plugins/RoboaEditor.Plugin.Mpv/native -Tag <릴리스 태그>",
                     "lang": "powershell"
@@ -6589,8 +6635,8 @@
               }
             ],
             "body": [
-              "저장소를 빌드하려면 .NET 10 SDK, Node.js(npm), git이 필요하다. .NET 10 SDK는 C#·WPF 앱과 플러그인을 빌드하고, Node.js는 처음 빌드하거나 소스를 바꿨을 때 한글·Word 웹 편집기를 묶는 데, git은 한글 편집기의 소스를 받는 데 쓴다.",
-              "빌드하면 필요한 외부 본체(libmpv, 한글·Word 웹 편집기)를 자동으로 받거나 묶고, plugins/ 아래 프로젝트의 출력을 앱 출력의 plugins\\ 폴더로 모은다. 실행과 격리 시험은 실행하기, 자동 준비 스크립트는 처음 빌드할 때 받는 것, 플러그인 수집 규칙은 플러그인 함께 넣기에 있다."
+              "저장소를 빌드하려면 .NET 10 SDK, Node.js(npm), git이 필요하다. .NET 10 SDK는 C#·WPF 앱과 플러그인을 빌드하고, Node.js는 처음 빌드하거나 소스를 바꿨을 때 한글·Word 웹 편집기와 3D 모델 보기 화면을 묶는 데, git은 한글 편집기의 소스를 받는 데 쓴다.",
+              "빌드하면 필요한 외부 본체(libmpv, 한글·Word 웹 편집기, 3D 모델 보기 화면)를 자동으로 받거나 묶고, plugins/ 아래 프로젝트의 출력을 앱 출력의 plugins\\ 폴더로 모은다. 실행과 격리 시험은 실행하기, 자동 준비 스크립트는 처음 빌드할 때 받는 것, 플러그인 수집 규칙은 플러그인 함께 넣기에 있다."
             ],
             "facts": [
               [
@@ -6621,7 +6667,8 @@
               "tests/RoboaEditor.Tests/Program.cs",
               "tests/RoboaEditor.Tests/RoboaEditor.Tests.csproj",
               "tests/RoboaEditor.Tests/Check.cs",
-              "tests/RoboaEditor.Tests/UiThread.cs"
+              "tests/RoboaEditor.Tests/UiThread.cs",
+              "web/model-viewer/test/model.test.js"
             ],
             "body": [
               "tests/RoboaEditor.Tests는 외부 테스트 패키지 없이 도는 콘솔 프로그램(OutputType=Exe, UseWPF=true)이다. dotnet run으로 바로 실행하고, 인자로 이름 일부를 넘기면 <클래스명>.<메서드명>에 그 문자열이 들어 있는 점검만 대소문자 구분 없이 골라 실행한다.",
@@ -6630,7 +6677,8 @@
                 "lang": "powershell"
               },
               "Program.cs는 숫자·날짜 모양이 PC 지역 설정에 따라 달라지지 않도록 스레드 문화권을 ko-KR로 고정한 뒤, 어셈블리에서 이름이 Tests로 끝나는 타입의 직접 선언된 public static 메서드를 모두 찾아 실행한다. 검증은 Check(Equal, True, Rows)로 하고, WPF 화면이나 FlowDocument를 다루는 점검은 공유 STA 스레드(UiThread)에서 실행한 뒤 끝날 때 UiThread.Shutdown()으로 정리한다. 하나라도 실패하면 종료 코드 1, 모두 통과하면 0으로 끝난다.",
-              "RoboaEditor.App.csproj가 InternalsVisibleTo로 내부 형식을 열어 두어 앱 내부 동작까지 직접 검증한다. 문서 플러그인을 참조하므로 대상 프레임워크도 net10.0-windows10.0.19041.0으로 맞춘다."
+              "RoboaEditor.App.csproj가 InternalsVisibleTo로 내부 형식을 열어 두어 앱 내부 동작까지 직접 검증한다. 문서 플러그인을 참조하므로 대상 프레임워크도 net10.0-windows10.0.19041.0으로 맞춘다.",
+              "3D 모델을 읽는 부분(web/model-viewer/src)은 자바스크립트라 따로 점검한다. web/model-viewer 폴더에서 npm test를 돌리면 부품 이름, 조립 구조, 크기, 분해를 공개 예제 파일로 확인한다."
             ],
             "facts": [
               [
@@ -6838,7 +6886,8 @@
               "plugins/RoboaEditor.Plugin.Excel/RoboaEditor.Plugin.Excel.csproj",
               "scripts/fetch-hangul-editor.ps1",
               "web/word-editor/build.mjs",
-              "plugins/RoboaEditor.Plugin.Documents/RhwpTool.cs"
+              "plugins/RoboaEditor.Plugin.Documents/RhwpTool.cs",
+              "web/model-viewer/build.mjs"
             ],
             "body": [
               "앱 아이콘(src/RoboaEditor.App/app.ico)은 scripts/make-icon.ps1이 벡터 도형으로 직접 그린다. 로보아 심볼(r과 점) 아래 빈 자리에 둥근 재생 세모를 넣은 모양이며, 10가지 크기(16~256픽셀)마다 새로 그려 PNG 프레임으로 .ico에 묶는다. -Out과 색 매개변수(-Background, -Letter, -Dot, -Play)로 알파용 아이콘(app-alpha.ico)처럼 색을 바꾼 아이콘도 만들 수 있고, -Preview <경로>를 주면 밝은·어두운 바탕에서 크기별 모습을 모은 PNG를 만든다.",
@@ -6890,6 +6939,12 @@
                     "Word 웹 편집기",
                     "Apache-2.0 (docx-editor.dev), OFL 등 (글꼴), MIT (React)",
                     "편집기 폴더 licenses\\ (docx-editor-*-LICENSE.txt, docx-editor-fonts-THIRD_PARTY_NOTICES.md, licenses\\fonts\\, react-LICENSE.txt)"
+                  ],
+                  [
+                    "occt-import-js(OpenCASCADE), three.js",
+                    "STEP 읽기, 3D 그리기",
+                    "LGPL-2.1 (occt-import-js, OpenCASCADE는 예외 조항 포함), MIT (three.js)",
+                    "편집기 폴더 model\\licenses\\ (엔진은 model\\occt\\에 따로 둔 파일)"
                   ],
                   [
                     "Microsoft.Web.WebView2 SDK",
@@ -6966,7 +7021,7 @@
     ],
     "body": [
       "로보아 에디터는 세 가지 목표를 두고 만드는 Windows 편집기다. 동영상·사진·문서·표를 한 창에서 보고 고치는 편집기, 로보아 직원이 한글·Office·별도 뷰어 대신 쓰는 사내 표준 편집기, 그리고 사람과 AI가 같은 파일을 함께 고치는 편집기가 최종 목표다.",
-      "지금은 C#·WPF(.NET 10, x64) 앱으로 동영상·음악, 사진(움직이는 GIF 포함), PDF·Illustrator(.ai)·한글(.hwp·.hwpx)·Word(.docx·.docm·.doc)·마크다운·텍스트 문서, CSV·TSV·엑셀(.xlsx·.xls) 표를 한 창에서 연다. 한글·Word(.docx) 문서는 WebView2 웹 편집기에서, 텍스트·마크다운·표·사진은 앱 화면에서 바로 고쳐 저장하고, 문서와 사진에 도장·서명·로고를 얹거나 다른 형식으로 변환하고 인쇄한다. 앱 안 AI 채팅과 MCP 서버로 사람과 AI가 같은 파일을 함께 다룰 수 있다. 다만 예전 형식(.doc·.xls)은 해당 Office가 깔린 PC에서만 변환해 열고, 엑셀의 차트·피벗 테이블이나 Word의 변경 내용 추적 표시처럼 일부 기능은 제한이 있다.",
+      "지금은 C#·WPF(.NET 10, x64) 앱으로 동영상·음악, 사진(움직이는 GIF 포함), PDF·Illustrator(.ai)·한글(.hwp·.hwpx)·Word(.docx·.docm·.doc)·마크다운·텍스트 문서, CSV·TSV·엑셀(.xlsx·.xls) 표, 3D 모델(.step·.stp)을 한 창에서 연다. 3D 모델은 보기만 한다. 한글·Word(.docx) 문서는 WebView2 웹 편집기에서, 텍스트·마크다운·표·사진은 앱 화면에서 바로 고쳐 저장하고, 문서와 사진에 도장·서명·로고를 얹거나 다른 형식으로 변환하고 인쇄한다. 앱 안 AI 채팅과 MCP 서버로 사람과 AI가 같은 파일을 함께 다룰 수 있다. 다만 예전 형식(.doc·.xls)은 해당 Office가 깔린 PC에서만 변환해 열고, 엑셀의 차트·피벗 테이블이나 Word의 변경 내용 추적 표시처럼 일부 기능은 제한이 있다.",
       "처음 쓰는 사람도 바로 익힐 수 있게 기본 조작만 전면에 두고, 파일 형식별 엔진은 플러그인 폴더로 분리해 넣고 빼는 것만으로 붙이고 뗀다. 화면 구성과 기본 조작은 창과 탭, 열고 보기, 고치기, 변환과 인쇄에 나눠 담았고, 앱 안 채팅과 외부 AI 도구가 같은 도구로 파일을 다루는 구조는 AI 채팅과 연동에 정리했다.",
       "형식별 플러그인과 내부 엔진은 플러그인과 엔진에서, 실행 파일 하나 배포·기본 앱 등록·자동 업데이트는 설치와 업데이트에서, 저장소 구조와 빌드·자동 점검·알파·릴리스 절차는 개발과 릴리스에서 다룬다."
     ],
@@ -6990,6 +7045,10 @@
       [
         "표",
         "CSV·TSV 플러그인과 ClosedXML 엑셀 플러그인(서식·수식 유지, 앱이 편집 화면 제공)"
+      ],
+      [
+        "3D 모델",
+        "WebView2 보기 화면(occt-import-js로 STEP을 읽고 three.js로 그림)"
       ]
     ],
     "edges": [

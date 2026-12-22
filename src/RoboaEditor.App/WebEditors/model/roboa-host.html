@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>로보아 에디터 · 3D 모델 보기</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<aside aria-label="부품 목록"><ul id="tree"></ul></aside>
+<main>
+  <canvas id="canvas"></canvas>
+  <div id="card" class="pill" hidden>
+    <div class="text"><div id="name"></div><div id="detail"></div></div>
+    <button id="focus"></button>
+    <button id="hide"></button>
+  </div>
+  <div id="bar" class="pill">
+    <button id="list" aria-pressed="true">부품 목록</button>
+    <button data-view="iso">입체</button>
+    <button data-view="front">앞</button>
+    <button data-view="right">옆</button>
+    <button data-view="top">위</button>
+    <button id="stand" aria-pressed="false" title="누워 보이는 모델을 세워요">세우기</button>
+    <label>분해 <input id="explode" type="range" min="0" max="150" value="0" aria-label="분해 정도"></label>
+    <button id="show-all" hidden>모두 보이기</button>
+  </div>
+</main>
+<!-- viewer.js: web/model-viewer/src를 묶은 것. 앱과 주고받는 방법은 main.js에 있다. -->
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
