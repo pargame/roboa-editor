@@ -82,7 +82,7 @@ internal static class AutomationTools
                 ["target"] = new JsonObject { ["type"] = "string" },
                 ["value"] = new JsonObject { ["type"] = "number" },
             }, "target", "value"),
-        Tool("go_to_page", "보이는 탭의 문서를 그 쪽으로 넘깁니다. page는 1부터 셉니다(get_state의 page·pageCount와 같은 번호). 쪽 수를 넘으면 마지막 쪽으로 갑니다.",
+        Tool("go_to_page", "보이는 탭의 문서를 그 쪽으로 넘깁니다. page는 1부터 셉니다(get_state의 page·pageCount와 같은 번호). 쪽 수를 넘으면 마지막 쪽으로 갑니다. 이어서 보여 주는 마크다운은 그 쪽쯤 되는 자리로 스크롤합니다.",
             new JsonObject { ["page"] = new JsonObject { ["type"] = "integer" } }, "page"),
         Tool("stamp", "보이는 탭(문서·사진)의 도장을 다룹니다. list는 도장 목록의 그림 이름(gallery)과 놓은 도장(placed)을 보여 주고, add는 image 그림을 지금 쪽 가운데에 놓으며(주면 x·y·width 같은 값도 바로 맞춤), set은 index 도장의 값을 바꾸고, delete는 지웁니다. "
                 + "image는 gallery의 이름이나 그림 파일의 전체 경로이고, 경로로 준 그림은 도장 목록에도 들어갑니다. "

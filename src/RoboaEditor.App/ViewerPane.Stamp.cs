@@ -47,6 +47,7 @@ public partial class ViewerPane
             UpdateWebEditorSurface();
             UpdateTextEditUi();
         }
+        else if (_readingText is not null) UpdateTextEditUi();
         // 도장 층은 도장 모드에서만 빈 곳 클릭(고른 것 풀기)을 받는다.
         StampLayer.Background = show ? Brushes.Transparent : null;
         if (show)
@@ -156,7 +157,8 @@ public partial class ViewerPane
         // 패널을 열면 쪽 크기가 바뀌므로, 놓은 자리는 미리 쪽 크기에 대한 비율로 바꿔 둔다.
         var point = e.GetPosition(StampLayer);
         double width = StampLayer.ActualWidth, height = StampLayer.ActualHeight;
-        Point? center = width > 0 && height > 0 && point.X >= 0 && point.Y >= 0 && point.X <= width && point.Y <= height
+        // 이어 보기에서는 놓은 자리가 쪽의 자리와 맞지 않으므로 쪽 가운데에 놓는다.
+        Point? center = !Reading && width > 0 && height > 0 && point.X >= 0 && point.Y >= 0 && point.X <= width && point.Y <= height
             ? new Point(point.X / width, point.Y / height)
             : null;
         if (!StampMode) ShowStampPanel(true);
@@ -431,6 +433,7 @@ public partial class ViewerPane
         _stamps.Remove(stamp);
         _stampsDirty = _stamps.Count > 0;
         SelectStamp(null);
+        if (_readingText is not null) UpdateTextEditUi();
     }
 
     private void OnStampDeleteClick(object sender, RoutedEventArgs e) => DeleteSelectedStamp();

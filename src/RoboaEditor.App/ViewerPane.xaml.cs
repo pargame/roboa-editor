@@ -342,6 +342,7 @@ public partial class ViewerPane : UserControl
         _textFormat = null;
         _paragraphFormat = null;
         _previewFormat = null;
+        _readingText = null;
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -355,6 +356,7 @@ public partial class ViewerPane : UserControl
             var editor = WebEditor.Find(path);
             if (editor is not null) StartWebEditorEarly(editor);
             var document = await parsing;
+            var readingText = await ReadForReadingAsync(path);
             if (version != _openVersion)
             {
                 document.Dispose();
@@ -369,14 +371,16 @@ public partial class ViewerPane : UserControl
             _textFormat = _plugins.FindText(Path.GetExtension(path));
             _paragraphFormat = _plugins.FindParagraphs(Path.GetExtension(path));
             _previewFormat = _plugins.FindPreview(Path.GetExtension(path));
+            _readingText = readingText;
             SetKind(MediaKind.Document);
-            SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            SetDefaultStatus(DescribeDocument(path));
             // 편집기가 있는 형식은 편집기로 보여 준다. 다 열릴 때까지 여는 중 화면이 그대로 덮고 있다.
             if (editor is not null && await ShowWebEditorAsync(editor, path, version)) return;
             // 첫 쪽이 그려진 뒤에 나타나게 한다.
-            if (wasEmpty) PageHost.Opacity = 0;
+            FrameworkElement surface = Reading ? TextEditHost : PageHost;
+            if (wasEmpty) surface.Opacity = 0;
             await RenderPageAsync();
-            if (wasEmpty) Motion.FadeIn(PageHost);
+            if (wasEmpty) Motion.FadeIn(surface);
         }
         catch (Exception ex)
         {
@@ -420,6 +424,11 @@ public partial class ViewerPane : UserControl
     {
         if (_document is null) return;
         page = Math.Clamp(page, 0, _document.PageCount - 1);
+        if (Reading)
+        {
+            ReadPage(page);
+            return;
+        }
         if (page == _page) return;
         _page = page;
         _ = RenderPageAsync();
@@ -756,6 +765,11 @@ public partial class ViewerPane : UserControl
             return;
         }
         if (TypingInPhotoPanel) return;
+        if (Reading && HandleReadingKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
         var video = _kind == MediaKind.Video;
         var document = _kind == MediaKind.Document;
         switch (e.Key)
@@ -791,6 +805,8 @@ public partial class ViewerPane : UserControl
     {
         if (PhotoMode) return;
         if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
+        // 글 옆 빈 곳에서 굴린 휠은 스크롤 칸이 받지 않아 여기로 온다.
+        else if (Reading) ReadingScroll?.ScrollToVerticalOffset(ReadingScroll.VerticalOffset - e.Delta);
         else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 

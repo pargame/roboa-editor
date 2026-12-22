@@ -19,7 +19,7 @@ public sealed record TextDocument(string Text, object? Format = null);
 
 /// <summary>
 /// 고치는 글을 옆에 미리 보여 줄 수 있는 형식(마크다운). ITextDocumentFormat을 구현한 플러그인이 이것도 구현하면
-/// 앱이 고치기 화면을 원문과 미리보기로 나눈다.
+/// 앱이 문서를 쪽 대신 이 미리보기로 이어서 보여 주고, 고치기 화면은 원문과 미리보기로 나눈다.
 /// </summary>
 public interface ITextPreviewFormat : IPlugin
 {

@@ -55,7 +55,7 @@ public partial class ViewerPane
     {
         DraftActions.Visibility = _draft ? Visibility.Visible : Visibility.Collapsed;
         PrevFileButton.Visibility = NextFileButton.Visibility = _draft ? Visibility.Collapsed : Visibility.Visible;
-        ShowTextPreview(_textDocument is not null && _previewFormat is not null);
+        ShowTextPreview(_previewFormat is not null && (_textDocument is not null || Reading));
         UpdateTextEditUi();
         UpdateSaveUi();
         HeaderChanged?.Invoke(this, EventArgs.Empty);

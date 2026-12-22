@@ -35,7 +35,7 @@ public partial class ViewerPane
 
     private ZoomSurface CurrentZoomSurface =>
         _webActive && !StampMode ? ZoomSurface.None
-        : TextEditing ? ZoomSurface.Text
+        : TextEditing || Reading ? ZoomSurface.Text
         : _kind == MediaKind.Table ? ZoomSurface.Table
         : _kind is MediaKind.Image or MediaKind.Document ? ZoomSurface.Stage
         : ZoomSurface.None;

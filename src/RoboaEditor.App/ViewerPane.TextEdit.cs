@@ -70,8 +70,10 @@ public partial class ViewerPane
                 return;
             }
             var reload = _textSaved;
+            var offset = ReadingScroll?.VerticalOffset ?? 0;
             ClearTextEdit();
             UpdateTextEditUi();
+            _previewOffset = offset;
             if (reload) await ReloadDocumentAsync();
             return;
         }
@@ -166,13 +168,14 @@ public partial class ViewerPane
     private void RefreshTextPreview()
     {
         _previewTimer?.Stop();
-        if (_previewFormat is not { } format || _textDocument is null || _currentPath is not { } path) return;
+        if (_previewFormat is not { } format || _currentPath is not { } path) return;
+        if ((_textDocument is not null ? TextEditBox.Text : _readingText) is not { } text) return;
         FlowDocument document;
         var folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         try
         {
             // 이미 그려 둔 미리보기가 있으면 바뀐 곳만 고친다. 긴 문서를 통째로 다시 그리면 화면이 한참 멈춘다.
-            document = TextPreview.Document is { } shown ? format.UpdatePreview(shown, TextEditBox.Text, folder) : format.BuildPreview(TextEditBox.Text, folder);
+            document = TextPreview.Document is { } shown ? format.UpdatePreview(shown, text, folder) : format.BuildPreview(text, folder);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -215,12 +218,14 @@ public partial class ViewerPane
         _previewWidthTimer.Start();
     }
 
-    /// <summary>미리보기 문서 너비를 지금 칸 너비(세로 스크롤 막대를 뺀 만큼, 확대한 배율로 나눠 문서가 정한 최대 너비까지)로 맞춘다.</summary>
+    /// <summary>미리보기 문서 너비를 지금 칸 너비(세로 스크롤 막대를 뺀 만큼, 확대한 배율로 나눠 문서가 정한 최대 너비까지)로 맞추고, 칸이 더 넓으면 가운데에 둔다.</summary>
     private void FitPreviewWidth(FlowDocument document)
     {
         if (TextPreview.ActualWidth <= 0) return;
-        var width = Math.Max(100, (TextPreview.ActualWidth - SystemParameters.VerticalScrollBarWidth) * 100 / TextPreview.Zoom);
-        if (!double.IsNaN(document.MaxPageWidth)) width = Math.Min(width, document.MaxPageWidth);
+        var room = Math.Max(100, (TextPreview.ActualWidth - SystemParameters.VerticalScrollBarWidth) * 100 / TextPreview.Zoom);
+        var width = double.IsNaN(document.MaxPageWidth) ? room : Math.Min(room, document.MaxPageWidth);
+        var side = (room - width) / 2 * TextPreview.Zoom / 100;
+        if (ReadingScroll is { } scroll) scroll.Padding = new Thickness(side, 0, side, 0);
         if (Math.Abs(document.PageWidth - width) > 0.5 || double.IsNaN(document.PageWidth)) document.PageWidth = width;
     }
 
@@ -232,7 +237,8 @@ public partial class ViewerPane
     /// <summary>긴 문서는 미리보기가 조금씩 자리를 잡아 높이가 늘어나므로, 늘어날 때마다 자리를 다시 맞춘다.</summary>
     private void OnTextPreviewScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (e.ExtentHeightChange != 0) PlaceTextPreview();
+        if (Reading) FollowReading(e);
+        else if (e.ExtentHeightChange != 0) PlaceTextPreview();
     }
 
     /// <summary>
@@ -242,7 +248,7 @@ public partial class ViewerPane
     private void PlaceTextPreview()
     {
         if (TextPreview.Visibility != Visibility.Visible || FindChild<ScrollViewer>(TextPreview) is not { } target) return;
-        if (FindChild<ScrollViewer>(TextEditBox) is { ScrollableHeight: > 0 } source)
+        if (!Reading && FindChild<ScrollViewer>(TextEditBox) is { ScrollableHeight: > 0 } source)
             target.ScrollToVerticalOffset(source.VerticalOffset / source.ScrollableHeight * target.ScrollableHeight);
         else target.ScrollToVerticalOffset(_previewOffset);
     }
@@ -274,6 +280,7 @@ public partial class ViewerPane
                 text = text with { Text = TextEditBox.Text };
                 plain.WriteText(text, path);
                 _textDocument = text;
+                if (_readingText is not null) _readingText = text.Text;
             }
             else if (_paragraphDocument is { } paragraphs && _paragraphFormat is { } rich)
             {
@@ -311,6 +318,8 @@ public partial class ViewerPane
         _fillingText = false;
         _previewTimer?.Stop();
         TextPreview.Document = null;
+        _previewOffset = 0;
+        _readingShown = false;
         ShowTextPreview(false);
     }
 
@@ -319,20 +328,24 @@ public partial class ViewerPane
     {
         var editing = TextEditing;
         var document = _kind == MediaKind.Document;
-        TextEditHost.Visibility = _textDocument is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateReadingSurface();
+        TextEditHost.Visibility = _textDocument is not null || Reading ? Visibility.Visible : Visibility.Collapsed;
         ParagraphEditHost.Visibility = _paragraphDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshPins();
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
         // 편집기는 쪽을 스스로 넘기므로 쪽 단추도 치운다.
-        var paged = document && !editing && (!_webActive || StampMode) ? Visibility.Visible : Visibility.Collapsed;
+        var paged = document && !editing && !Reading && (!_webActive || StampMode) ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton }) element.Visibility = paged;
         if (!document) return;
         if (_currentPath is not { } path) return;
         UpdateSaveUi();
         if (editing) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : "고치는 중", _textDirty ? "저장 안 함" : null));
         else if (_webActive && _web is not null) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : _web.Editor.Name, _webDirty ? "저장 안 함" : null));
-        else if (_document is { } shown) SetDefaultStatus(DescribeFile(path, $"{shown.PageCount}쪽"));
+        else if (_document is not null) SetDefaultStatus(DescribeDocument(path));
     }
+
+    /// <summary>이어 보기에서는 쪽이 보이지 않으므로 쪽 수를 적지 않는다.</summary>
+    private string DescribeDocument(string path) => DescribeFile(path, Reading ? null : $"{_document?.PageCount}쪽");
 
     /// <summary>저장한 내용으로 문서를 다시 열어 그린다. 보던 쪽이 남아 있으면 그 쪽을 그대로 보여 준다.</summary>
     private async Task ReloadDocumentAsync()
@@ -351,7 +364,7 @@ public partial class ViewerPane
             _document?.Dispose();
             _document = document;
             _page = Math.Min(_page, document.PageCount - 1);
-            SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            SetDefaultStatus(DescribeDocument(path));
             await RenderPageAsync();
         }
         catch (Exception ex)
