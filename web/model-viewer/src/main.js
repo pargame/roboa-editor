@@ -26,8 +26,8 @@ const view = createView();
 let leaves = [];
 const leafOf = (number) => leaves[view.state.model.parts[number].leaf];
 // 모델의 축 쪽에서 본다. 세워 보는 모델은 Y가 위로 돌아가 있다. 똑바로 위아래에서는 앞이 아래로 가게 조금 비킨다.
-const gizmo = createGizmo($('gizmo'), (axis, sign) => {
-  const [x, y, z] = [0, 1, 2].map((k) => (k === axis ? sign : 0));
+const gizmo = createGizmo($('gizmo'), (axis) => {
+  const [x, y, z] = [0, 1, 2].map((k) => (k === axis ? 1 : 0));
   const [across, deep, high] = view.state.up ? [x, -z, y] : [x, y, z];
   view.change({ look: { direction: [across, high ? headings.top[1] : deep, high] } });
 });

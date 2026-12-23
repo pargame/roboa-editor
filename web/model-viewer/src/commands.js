@@ -9,7 +9,8 @@ export const commands = [
   look('iso', '입체'),
   look('front', '앞'),
   look('back', '뒤'),
-  look('right', '옆'),
+  look('right', '오른쪽'),
+  look('left', '왼쪽'),
   look('top', '위'),
   look('bottom', '아래'),
   {
