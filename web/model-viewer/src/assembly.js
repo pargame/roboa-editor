@@ -1,5 +1,5 @@
 // 부품이 놓인 자리와 이름(layout)을 화면에 보일 조립 구조로 만든다.
-import { boxOf, buildModel } from './model.js';
+import { boxOf, buildModel, place } from './model.js';
 import { readMarker } from './step.js';
 import { placeMeshes, readStructure } from './structure.js';
 
@@ -29,12 +29,14 @@ export function assemble({ root, places, names, whole }, { outline }) {
     if (users.has(part.unit)) users.get(part.unit).push(i);
     else users.set(part.unit, [i]);
   });
-  // 형상을 읽기 전에도 시점을 맞출 수 있게 꼭짓점으로 크기를 어림해 둔다.
+  // 형상을 읽기 전에도 시점을 맞추고 분해할 수 있게 꼭짓점으로 크기와 무게중심을 어림해 둔다.
   for (const [unit, numbers] of users) {
     const corners = whole?.get(unit)?.attributes.position.array ?? outline(unit);
     for (const i of numbers) {
       const { matrix, scale } = model.parts[i];
-      model.parts[i].box = boxOf(corners.length > 0 ? Array.from(corners, (v) => v * scale) : [0, 0, 0], matrix);
+      const points = corners.length > 0 ? Array.from(corners, (v) => v * scale) : [0, 0, 0];
+      const center = [0, 1, 2].map((k) => points.reduce((sum, v, at) => (at % 3 === k ? sum + v : sum), 0) / (points.length / 3));
+      Object.assign(model.parts[i], { box: boxOf(points, matrix), center: place(center, matrix) });
     }
   }
   return { model, users };

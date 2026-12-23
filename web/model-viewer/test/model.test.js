@@ -193,6 +193,18 @@ test('고른 축으로만 순서대로 벌리고, 멀리 있는 부품이 있어
   assert.ok(moves[1][0] < 0 && moves[2][0] > 40 && moves[3][0] >= moves[2][0] && moves[4][0] >= moves[3][0]);
 });
 
+test('형상을 읽기 전에도 막힌 쪽을 알아보게 꼭짓점으로 무게중심을 어림한다', () => {
+  const step = scan(toUtf8(sample('as1-oc-214.stp'))), pieces = split(step);
+  const { model } = assemble(readLayout(step, pieces), pieces);
+  const read = open(sample('as1-oc-214.stp'));
+  model.parts.forEach(({ center, box }, i) => {
+    assert.ok(center.every((v, k) => v >= box[k] - 1e-6 && v <= box[k + 3] + 1e-6), read.names[read.parts[i].leaf]);
+  });
+  // ㄱ자 받침은 상자의 가운데보다 꺾인 쪽으로 치우친다.
+  const { center, box } = model.parts[read.parts.findIndex((p) => read.names[p.leaf] === 'l-bracket')];
+  assert.ok(center.some((v, k) => Math.abs(v - (box[k] + box[k + 3]) / 2) > (box[k + 3] - box[k]) * 0.02));
+});
+
 test('담은 것이 없으면 가장 큰 부품에서 쌓인 방향으로 벌리고 나란한 부품은 나란히 남는다', () => {
   const moves = explosion(bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 4, 20, 20, 8]], [[50, 50, 4, 60, 60, 8]], [[50, 50, -9, 60, 60, 0]]));
   assert.deepEqual(moves[0], [0, 0, 0]);

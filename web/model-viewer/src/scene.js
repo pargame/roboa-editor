@@ -135,14 +135,13 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     axis = null;
     Object.assign(goal, now);
     scene.add(root);
+    moves = parts.map(() => [0, 0, 0]);
     return measure();
   }
 
   /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 재고, 축을 고르지 않았을 때 벌리는 축을 돌려준다. */
   function measure() {
-    turning = { from: moves, to: explosion(parts, axis) };
-    now.turn = goal.turn = 1;
-    arrange();
+    turn(axis);
     return usualAxis(parts);
   }
 
@@ -151,6 +150,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     turning = { from: moves, to: explosion(parts, axis) };
     now.turn = 0;
     goal.turn = 1;
+    redraw();
   }
 
   function add({ position, normal, index, edges, colors }, placed) {
