@@ -3,18 +3,11 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
-    <AssemblyName>RoboaEditor</AssemblyName>
+    <AssemblyName>$(AppName)</AssemblyName>
     <RootNamespace>RoboaEditor.App</RootNamespace>
-    <!-- 창 제목, 시작 메뉴, 기본 앱 목록에 보이는 이름. 코드는 이 값을 읽어 쓴다. -->
-    <AssemblyTitle>로보아 에디터</AssemblyTitle>
-    <ApplicationIcon>app.ico</ApplicationIcon>
-  </PropertyGroup>
-
-  <!-- 릴리스하기 전에 써 보는 알파 판(scripts\alpha.ps1). 이름이 달라서 릴리스한 앱과 함께 켜 두어도 창과 설정이 섞이지 않는다. -->
-  <PropertyGroup Condition="'$(Channel)' == 'alpha'">
-    <AssemblyName>RoboaEditorAlpha</AssemblyName>
-    <AssemblyTitle>로보아 에디터 알파</AssemblyTitle>
-    <ApplicationIcon>app-alpha.ico</ApplicationIcon>
+    <!-- 코드는 이 값을 읽어 쓴다. -->
+    <AssemblyTitle>$(AppTitle)</AssemblyTitle>
+    <ApplicationIcon>$(AppIcon)</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,7 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RoboaEditor.Core\RoboaEditor.Core.csproj" />
-    <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
     <AssemblyMetadata Include="AgentService" Value="$(AgentService)" />
     <AssemblyMetadata Include="Channel" Value="$(Channel)" />
     <AssemblyMetadata Include="BuildStamp" Value="$(BuildStamp)" />
@@ -60,8 +53,7 @@
     <Copy SourceFiles="@(_PluginFile)" DestinationFiles="@(_PluginFile->'$(OutDir)plugins\%(PluginName)\%(PluginPath)')" SkipUnchangedFiles="true" />
   </Target>
 
-  <!-- 게시할 때는 플러그인 파일을 게시 목록에 넣는다. 실행 파일 하나로 묶을 때(PublishSingleFile)도 같이 묶여서,
-       처음 실행할 때 다른 파일과 함께 풀린 폴더의 plugins\ 아래에 놓인다. -->
+  <!-- 게시할 때는 플러그인 파일을 게시 목록에 넣는다. -->
   <Target Name="PublishPlugins" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CollectPluginFiles;ReadyToRunPlugins">
     <ItemGroup>
       <ResolvedFileToPublish Include="@(_PluginFile)" RelativePath="plugins\%(_PluginFile.PluginName)\%(_PluginFile.PluginPath)" CopyToPublishDirectory="PreserveNewest" />
@@ -69,16 +61,14 @@
   </Target>
 
   <!-- ReadyToRunPlugins=true로 게시하면 플러그인의 .NET 어셈블리를 미리 기계어로 바꿔 둔다. 엑셀·문서를 처음 열 때 JIT를 기다리지 않는다.
-       앱 본체는 얻는 시간에 비해 실행 파일이 너무 커지므로 바꾸지 않는다.
+       앱 본체는 얻는 시간에 비해 받을 파일이 너무 커지므로 바꾸지 않는다.
        플러그인을 RID를 붙여 따로 게시해서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼우므로, 플러그인 폴더의 구성은 그대로다. -->
   <Target Name="ReadyToRunPlugins" DependsOnTargets="CollectPluginFiles" Condition="'$(ReadyToRunPlugins)' == 'true'">
     <PropertyGroup>
       <_ReadyToRunPluginDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)r2r-plugins\</_ReadyToRunPluginDir>
     </PropertyGroup>
     <RemoveDir Directories="$(_ReadyToRunPluginDir)" />
-    <!-- 앱을 실행 파일 하나로 묶는 설정은 앱에만 쓴다. 플러그인에 넘어가면 라이브러리라서 게시가 실패한다. -->
     <MSBuild Projects="@(PluginProject)" Targets="Publish"
-             RemoveProperties="PublishSingleFile;IncludeAllContentForSelfExtract;EnableCompressionInSingleFile"
              Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;OutputPath=$(_ReadyToRunPluginDir)build\%(PluginProject.Filename)\;PublishDir=$(_ReadyToRunPluginDir)%(PluginProject.Filename)\" />
     <ItemGroup>
       <_ReadyToRunPluginDll Include="$(_ReadyToRunPluginDir)*\*.dll" Exclude="$(_ReadyToRunPluginDir)build\**" />

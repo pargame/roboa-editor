@@ -91,7 +91,6 @@ public partial class ViewerPane
                 ShowStatus(result switch
                 {
                     Updater.Check.UpToDate => $"최신 버전을 쓰고 있어요 ({AppInfo.Version})",
-                    Updater.Check.OtherWindowOpen => "로보아 에디터 창이 또 열려 있어요. 다른 창을 닫고 다시 해 주세요",
                     Updater.Check.Unsupported => "알파와 개발용으로 빌드한 앱은 업데이트하지 않아요",
                     _ => "새 버전을 확인하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요",
                 });
@@ -137,11 +136,10 @@ public partial class ViewerPane
         if (Updater.IsInstalling || !MainWindow.ConfirmCloseAll(retry)) return;
         // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
         MainWindow.SetAllEnabled(false);
-        if (await Updater.InstallAsync(release, () => MainWindow.FilesToReopen(reopen),
-                NativeMethods.MonitorPointOf(new System.Windows.Interop.WindowInteropHelper(Host).Handle)))
+        var at = NativeMethods.MonitorPointOf(new System.Windows.Interop.WindowInteropHelper(Host).Handle);
+        if (await Updater.InstallAsync(release, at))
         {
-            MainWindow.ClosingForUpdate = true;
-            Application.Current.Shutdown();
+            App.Restart(MainWindow.FilesToReopen(reopen), at);
             return;
         }
         MainWindow.SetAllEnabled(true);

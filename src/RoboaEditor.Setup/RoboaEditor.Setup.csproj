@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 받는 실행 파일. 앱을 내려받아 설치하고, 설치한 뒤에는 앱을 켜 준다. 파일이 작아야 백신 검사를 기다리지 않고 바로 뜨므로
+       런타임을 담지 않고 Windows에 들어 있는 .NET Framework 4.8로 돈다. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>RoboaEditor.Setup</RootNamespace>
+    <AssemblyName>$(AppName)</AssemblyName>
+    <AssemblyTitle>$(AppTitle)</AssemblyTitle>
+    <ApplicationIcon>$(AppIcon)</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <!-- 참조할 어셈블리도 패키지를 받지 않고 Windows의 것을 쓴다. -->
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <FrameworkPathOverride>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="$(FrameworkPathOverride)\WPF\WindowsBase.dll" />
+    <Reference Include="$(FrameworkPathOverride)\WPF\PresentationCore.dll" />
+    <Reference Include="$(FrameworkPathOverride)\WPF\PresentationFramework.dll" />
+  </ItemGroup>
+
+  <!-- 설치할 앱(scripts\package.ps1이 정한다). -->
+  <ItemGroup>
+    <AssemblyMetadata Include="PackageUrl" Value="$(PackageUrl)" />
+    <AssemblyMetadata Include="PackageSha256" Value="$(PackageSha256)" />
+    <AssemblyMetadata Include="PackageVersion" Value="$(PackageVersion)" />
+  </ItemGroup>
+
+</Project>

@@ -21,6 +21,8 @@ public partial class App : Application
 
     private SingleInstance? _instance;
     private PluginHost? _plugins;
+    // 끝난 뒤 다시 켤 때 열 파일. 다시 켜지 않으면 null이다.
+    private IReadOnlyList<string>? _restart;
     // 플러그인을 읽는 동안 다른 프로세스가 열어 달라고 넘긴 파일. 다 읽으면 열고 null이 된다.
     private List<string>? _waiting = [];
 
@@ -48,11 +50,12 @@ public partial class App : Application
                 });
                 return;
             case "--unregister":
-                FileAssociations.Unregister();
+                FileAssociations.Release();
                 Shutdown();
                 return;
         }
 
+        Installation.ClaimTaskbar();
         // 넘겨받는 쪽은 현재 폴더가 다르므로 상대 경로는 여기서 풀어 둔다.
         // AI 연동(MCP)이 켠 앱은 사람의 화면과 분리된 데스크톱에서 돌고(BackgroundDesktop), 사람이 켠 앱과 따로 하나만 켜 둔다.
         const string automationFlag = "--automation";
@@ -99,9 +102,8 @@ public partial class App : Application
         // AI 연동은 하나만 켜 둔 앱이 맡는다. 따로 켜진 앱까지 받으면 요청이 어느 앱으로 갈지 알 수 없다.
         if (_instance is not null) Automation.AutomationServer.Start();
         RegisterQuietly(_plugins);
-        _ = Task.Run(Updater.RemoveOldExtractions);
-        _ = Task.Run(Updater.RemoveReplacedExecutables);
-        if (Updater.IsBundled) DesktopIcon.RestoreInBackground();
+        _ = Task.Run(Installation.RemoveOld);
+        if (Installation.IsInstalled) DesktopIcon.RestoreInBackground();
     }
 
     private void OpenFromOtherProcess(IReadOnlyList<string> paths)
@@ -133,10 +135,10 @@ public partial class App : Application
             if (release is null || Updater.IsInstalling || Windows.Count == 0 || RoboaEditor.App.MainWindow.HasUnsavedChanges) return;
             RoboaEditor.App.MainWindow.SetAllEnabled(false);
             // 새 버전은 지금 앱 창이 있는 모니터에 연다. 닫을 때 기억하는 모니터와 같다.
-            if (await Updater.InstallAsync(release, () => RoboaEditor.App.MainWindow.FilesToReopen(), RoboaEditor.App.MainWindow.MonitorPoint()))
+            var at = RoboaEditor.App.MainWindow.MonitorPoint();
+            if (await Updater.InstallAsync(release, at))
             {
-                RoboaEditor.App.MainWindow.ClosingForUpdate = true;
-                Shutdown();
+                Restart(RoboaEditor.App.MainWindow.FilesToReopen(), at);
                 return;
             }
             RoboaEditor.App.MainWindow.SetAllEnabled(true);
@@ -145,6 +147,16 @@ public partial class App : Application
         {
             _checking = false;
         }
+    }
+
+    /// <summary>업데이트한 뒤 앱을 끝내고 새 버전으로 다시 켠다. 새 버전은 같은 모니터에 뜨고 files를 탭으로 연다.</summary>
+    internal static void Restart(IReadOnlyList<string> files, NativeMethods.ScreenPoint at)
+    {
+        var app = (App)Current;
+        app._restart = files;
+        Environment.SetEnvironmentVariable(OpenAtVariable, at.ToString());
+        RoboaEditor.App.MainWindow.ClosingForUpdate = true;
+        app.Shutdown();
     }
 
     /// <summary>방금 끝나는 중인 백그라운드 앱이 자리를 비울 때까지 잠깐 기다려 본다. 이미 잘 돌고 있는 앱이 있으면 null.</summary>
@@ -175,17 +187,18 @@ public partial class App : Application
     {
         _instance?.Dispose();
         _plugins?.Dispose();
-        if (Updater.IsBundled) DesktopIcon.Remember();
+        if (Installation.IsInstalled) DesktopIcon.Remember();
+        // 새로 켜진 앱이 이 앱에 파일을 넘기고 끝나지 않도록, 자리(_instance)를 비운 뒤에 켠다.
+        if (_restart is not null) Installation.Start(_restart);
         base.OnExit(e);
     }
 
     /// <summary>
-    /// 설치하지 않고 받은 실행 파일만 켜도 파일 열기 후보가 되도록, 창을 띄운 뒤 뒤에서 조용히 등록한다.
-    /// 개발 빌드나 zip을 풀어 그 자리에서 쓰는 앱은 자리가 정해진 것이 아니므로 등록하지 않는다.
+    /// 설치하면 바로 파일 열기 후보가 되도록, 창을 띄운 뒤 뒤에서 조용히 등록한다. 개발 빌드는 등록하지 않는다.
     /// </summary>
     private static void RegisterQuietly(PluginHost plugins)
     {
-        if (!Updater.IsBundled || AppInfo.IsAlpha) return;
+        if (!Installation.IsInstalled || AppInfo.IsAlpha) return;
         _ = Task.Run(() =>
         {
             try

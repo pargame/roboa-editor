@@ -9,6 +9,7 @@
   <Folder Name="/src/">
     <Project Path="src/RoboaEditor.App/RoboaEditor.App.csproj" />
     <Project Path="src/RoboaEditor.Core/RoboaEditor.Core.csproj" />
+    <Project Path="src/RoboaEditor.Setup/RoboaEditor.Setup.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RoboaEditor.Tests/RoboaEditor.Tests.csproj" />

@@ -16,7 +16,7 @@ internal sealed class UpdateWindow : CardWindow
 
     public UpdateWindow(Version version, NativeMethods.ScreenPoint at) : base(null)
     {
-        Title = "로보아 에디터 업데이트";
+        Title = $"{FileAssociations.DisplayName} 업데이트";
         ShowInTaskbar = true;
         // 앱을 연 모니터의 가운데에 띄운다.
         SourceInitialized += (_, _) => NativeMethods.CenterOnMonitor(new WindowInteropHelper(this).Handle, at);
@@ -26,7 +26,7 @@ internal sealed class UpdateWindow : CardWindow
         _track = new Border { Height = 6, Margin = new Thickness(0, 16, 0, 4), CornerRadius = new CornerRadius(3), Child = _fill };
         _track.SetResourceReference(Border.BackgroundProperty, "ChipBrush");
         _track.SizeChanged += (_, _) => Layout();
-        Body.Children.Add(Words($"로보아 에디터 {version}로 업데이트하는 중이에요", TextRole.DialogTitle));
+        Body.Children.Add(Words($"{FileAssociations.DisplayName} {version}로 업데이트하는 중이에요", TextRole.DialogTitle));
         Body.Children.Add(_detail);
         Body.Children.Add(_track);
         SetProgress(0);

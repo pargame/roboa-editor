@@ -8,10 +8,22 @@
     <Version>1.47.0</Version>
     <Authors>pargame</Authors>
     <Company>pargame</Company>
-    <Product>로보아 에디터</Product>
+    <!-- 실행 파일·설치 폴더·데이터 폴더의 이름과, 창 제목·시작 메뉴·Windows 앱 목록에 보이는 이름. 앱과 설치 프로그램이 함께 쓴다. -->
+    <AppName>RoboaEditor</AppName>
+    <AppTitle>로보아 에디터</AppTitle>
+    <AppIcon>$(MSBuildThisFileDirectory)src\RoboaEditor.App\app.ico</AppIcon>
+    <Product>$(AppTitle)</Product>
     <!-- 앱이 스스로 업데이트할 때 최신 릴리스를 찾는 GitHub 저장소(owner/name). 비우면 업데이트를 확인하지 않는다. -->
     <UpdateRepository Condition="'$(Channel)' != 'alpha'">pargame/roboa-editor</UpdateRepository>
+    <UpdateFeed Condition="'$(UpdateRepository)' != ''">https://api.github.com/repos/$(UpdateRepository)/releases/latest</UpdateFeed>
     <!-- AI 채팅의 로그인과 Claude 요청을 맡는 회사 서버. -->
     <AgentService>https://work.roboa.co.kr/editor</AgentService>
+  </PropertyGroup>
+
+  <!-- 릴리스하기 전에 써 보는 알파 판(scripts\alpha.ps1). 이름이 달라서 릴리스한 앱과 함께 켜 두어도 창과 설정이 섞이지 않는다. -->
+  <PropertyGroup Condition="'$(Channel)' == 'alpha'">
+    <AppName>RoboaEditorAlpha</AppName>
+    <AppTitle>로보아 에디터 알파</AppTitle>
+    <AppIcon>$(MSBuildThisFileDirectory)src\RoboaEditor.App\app-alpha.ico</AppIcon>
   </PropertyGroup>
 </Project>

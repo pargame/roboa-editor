@@ -4,7 +4,7 @@
 
 ## 받기
 
-[GitHub 릴리스](https://github.com/pargame/roboa-editor/releases/latest)의 `RoboaEditor.exe` 하나만 받아 실행한다. 설치 과정은 없고 따로 깔 것도 없다. 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누른다.
+[GitHub 릴리스](https://github.com/pargame/roboa-editor/releases/latest)의 `RoboaEditor.exe` 하나만 받아 두 번 누른다. 고를 것 없이 설치되고 바로 열리며, 그 뒤로는 바탕화면이나 시작 메뉴의 바로 가기로 연다. 지울 때는 Windows 설정의 앱 목록에서 제거한다. 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누른다.
 
 ## 설명은 드릴다운 트리에 있다
 
@@ -15,7 +15,7 @@
 | `shell`, `view`, `edit`, `out` | 창과 탭, 열고 보기, 고치기, 변환과 인쇄 |
 | `ai` | 앱 안 AI 채팅과 MCP 연동 |
 | `plugin` | 플러그인 구조와 동영상·문서·엑셀 엔진 |
-| `dist` | 받기, 기본 앱 등록, 자동 업데이트, 앱이 남기는 파일 |
+| `dist` | 받기와 설치·제거, 기본 앱 등록, 자동 업데이트, 앱이 남기는 파일 |
 | `dev` | 저장소 지도, 빌드, 자동 점검, 고칠 때 지킬 것, 알파와 릴리스 |
 
 - 사람: `docs/roboa-editor.html`을 내려받아 브라우저로 연다. 블록을 눌러 안으로 들어간다.

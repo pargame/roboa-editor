@@ -15,8 +15,8 @@ internal static class FileAssociations
     public static readonly string DisplayName =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyTitleAttribute>()?.Title ?? AppKey;
 
-    private static string AppKey => Path.GetFileNameWithoutExtension(ExePath);
-    private static string ExePath => Environment.ProcessPath!;
+    private static string AppKey => AppInfo.Name;
+    private static string ExePath => Installation.EntryPoint;
     private static string ExeName => Path.GetFileName(ExePath);
     private static string CapabilitiesPath => $@"Software\{AppKey}\Capabilities";
     // 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶여 있어서, 실행 파일 이름이 바뀌어도 고른 설정이 남도록
@@ -32,28 +32,21 @@ internal static class FileAssociations
     private const string VersionValue = "RegisteredVersion";
 
     /// <summary>
-    /// 받은 실행 파일을 켜기만 해도 등록되도록, 필요할 때만 묻지 않고 등록한다. 등록했으면 true다.
-    /// 다른 자리에 있는 같은 앱(다른 폴더에 받아 둔 실행 파일)이 이미 맡고 있으면 건드리지 않는다.
+    /// 설치된 앱을 켜기만 해도 등록되도록, 필요할 때만 묻지 않고 등록한다. 등록했으면 true다.
     /// </summary>
     public static bool EnsureRegistered(PluginHost plugins)
     {
         var owner = RegisteredExe();
         string? stamp;
         using (var key = Registry.CurrentUser.OpenSubKey($@"Software\{AppKey}")) stamp = key?.GetValue(VersionValue) as string;
-        if (!NeedsRegistration(owner, owner is not null && File.Exists(owner), ExePath, stamp, AppInfo.Version.ToString())) return false;
+        if (!NeedsRegistration(owner, ExePath, stamp, AppInfo.Version.ToString())) return false;
         Register(plugins);
         return true;
     }
 
-    /// <summary>
-    /// 등록이 없거나, 등록된 실행 파일이 사라졌거나(받은 파일을 옮기거나 지운 경우), 이 실행 파일이 맡고 있는데 버전이 바뀌었으면 등록한다.
-    /// </summary>
-    public static bool NeedsRegistration(string? owner, bool ownerExists, string self, string? stamp, string version)
-    {
-        if (owner is null || !ownerExists) return true;
-        if (!string.Equals(Path.GetFullPath(owner), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)) return false;
-        return stamp != version;
-    }
+    /// <summary>등록이 없거나, 다른 실행 파일(설치하기 전에 쓰던 것 등)이 맡고 있거나, 등록한 뒤 버전이 바뀌었으면 등록한다.</summary>
+    public static bool NeedsRegistration(string? owner, string self, string? stamp, string version) =>
+        owner is null || !string.Equals(Path.GetFullPath(owner), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase) || stamp != version;
 
     /// <summary>지금 파일 열기를 맡고 있는 실행 파일. 등록이 없으면 null이다.</summary>
     private static string? RegisteredExe()
@@ -143,7 +136,13 @@ internal static class FileAssociations
         NotifyShell();
     }
 
-    public static void Unregister()
+    /// <summary>제거할 때 등록을 지운다. 릴리스와 알파는 ProgID가 같으므로, 다른 앱이 맡고 있으면 그대로 둔다.</summary>
+    public static void Release()
+    {
+        if (RegisteredExe() is not { } owner || string.Equals(owner, ExePath, StringComparison.OrdinalIgnoreCase)) Unregister();
+    }
+
+    private static void Unregister()
     {
         string[] extensions;
         using (var assoc = Registry.CurrentUser.OpenSubKey($@"{CapabilitiesPath}\FileAssociations"))

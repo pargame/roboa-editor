@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace RoboaEditor.App;
 
 /// <summary>
-/// 앱 실행 파일의 바탕화면 아이콘 자리를 지킨다. 업데이트로 실행 파일이 통째로 바뀌면 탐색기는 처음 보는 파일로 여겨
+/// 바탕화면에 둔 실행 파일의 아이콘 자리를 지킨다. 실행 파일 하나로 묶었던 1.47까지의 앱에서 업데이트하면 그 파일이 통째로 바뀌는데, 탐색기는 처음 보는 파일로 여겨
 /// 아이콘을 정렬된 빈자리로 옮긴다. 그래서 끝날 때 자리를 기억해 두고, 실행 파일이 바뀐 뒤 처음 켤 때 그 자리로 되돌린다.
 /// 탐색기의 바탕화면 보기(IFolderView)에 묻고 시키므로, 탐색기가 없거나 아이콘 자동 정렬을 켜 두었으면 아무것도 하지 않는다.
 /// </summary>
@@ -23,7 +23,7 @@ internal static class DesktopIcon
     private static readonly TimeSpan AppearWait = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan AppearPoll = TimeSpan.FromMilliseconds(500);
 
-    private static readonly string Exe = Environment.ProcessPath!;
+    private static readonly string Exe = Installation.StartedFrom;
     // 이 프로세스가 켜질 때 실행 파일을 쓴 시각. 다르면 그사이 실행 파일이 바뀐 것이다.
     private static DateTime _startedFrom;
     // 바뀐 실행 파일을 탐색기가 알아채기를 다 기다렸는지. 그 전의 자리는 곧 옮겨질 수 있어 기억하지 않는다.

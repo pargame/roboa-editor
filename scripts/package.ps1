@@ -1,30 +1,48 @@
-# Builds the release: one portable exe that runs on any 64-bit Windows 10/11 PC without the .NET SDK or runtime.
-#   dist\RoboaEditor.exe
-#     the app, its plugins and the Hangul editor bundled into one exe that unpacks itself on first run
-# The file name carries no version: the app updates itself in place and keeps the name it was downloaded with,
-# so a versioned name would go stale, and a fixed name gives a stable releases/latest/download link.
+# Builds the release: two files that together install the app on any 64-bit Windows 10/11 PC without the .NET SDK or runtime.
+#   dist\RoboaEditor.exe  what people download: a small setup that shows up at once, fetches the zip, installs it and starts the app
+#   dist\RoboaEditor.zip  the app with its runtime, plugins and editors; installed apps update themselves from it
+# The setup carries the address and the checksum of the zip of the same release, so both must be uploaded together.
+# The names carry no version, which gives a stable releases/latest/download link.
 # The version comes from Directory.Build.props unless -Version is given.
-# -Channel alpha builds the pre-release app that scripts\alpha.ps1 puts on the desktop: dist\RoboaEditorAlpha.exe.
+# -Channel alpha builds the pre-release app that scripts\alpha.ps1 installs. Its setup takes the zip from dist, and its version
+# ends with the build time because the same version is built many times.
 param([string]$Version, [string]$Channel)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'src\RoboaEditor.App\RoboaEditor.App.csproj'
-if (-not $Version) {
-    $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw -Encoding UTF8)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-}
-$names = ([xml](Get-Content $project -Raw -Encoding UTF8)).Project.PropertyGroup | Where-Object { $_.AssemblyName }
-$appName = ($names | Where-Object { [bool]$_.Condition -eq ($Channel -eq 'alpha') } | Select-Object -First 1).AssemblyName
+$setup = Join-Path $root 'src\RoboaEditor.Setup\RoboaEditor.Setup.csproj'
+$common = (dotnet msbuild $setup -p:Channel=$Channel -getProperty:Version -getProperty:AppName -getProperty:UpdateRepository | Out-String | ConvertFrom-Json).Properties
+if (-not $Version) { $Version = $common.Version }
+$appName = $common.AppName
 $dist = Join-Path $root 'dist'
-$single = Join-Path $dist "$appName-single"
+$folder = Join-Path $dist $appName
+$zip = Join-Path $dist "$appName.zip"
 $exe = Join-Path $dist "$appName.exe"
-Remove-Item $single -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item $exe -Force -ErrorAction SilentlyContinue
-dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -p:DebugType=none -o $single --nologo -v q `
-    -p:Channel=$Channel "-p:BuildStamp=$(Get-Date -Format 'MM-dd HH:mm')" `
-    -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:ReadyToRunPlugins=true
-if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (single file) failed' }
-Move-Item (Join-Path $single "$appName.exe") $exe
-Remove-Item $single -Recurse -Force
-Write-Host "Packaged $exe ($([math]::Round((Get-Item $exe).Length / 1MB)) MB)"
-exit 0
+$built = Get-Date
+if ($Channel -eq 'alpha') {
+    $packageVersion = "$Version.$($built.ToString('MMddHHmm'))"
+    $url = ([uri]$zip).AbsoluteUri
+}
+else {
+    $packageVersion = $Version
+    $url = "https://github.com/$($common.UpdateRepository)/releases/download/v$Version/$appName.zip"
+}
+foreach ($old in $folder, $zip, $exe) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
+
+dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -p:DebugType=none -o $folder --nologo -v q `
+    -p:Channel=$Channel "-p:BuildStamp=$($built.ToString('MM-dd HH:mm'))" -p:ReadyToRunPlugins=true
+if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+# Windows PowerShell writes backslashes into zip entry names unless told otherwise.
+[AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($folder, $zip)
+Remove-Item -LiteralPath $folder -Recurse -Force
+
+# The output goes to its own folder first: dotnet would leave other files next to the exe.
+dotnet build $setup -c Release -o $folder --nologo -v q -p:Version=$Version -p:Channel=$Channel `
+    -p:PackageVersion=$packageVersion "-p:PackageUrl=$url" "-p:PackageSha256=$((Get-FileHash -LiteralPath $zip).Hash)"
+if ($LASTEXITCODE -ne 0) { throw 'dotnet build (setup) failed' }
+Move-Item -LiteralPath (Join-Path $folder "$appName.exe") -Destination $exe
+Remove-Item -LiteralPath $folder -Recurse -Force
+Write-Host "Packaged $exe ($([math]::Round((Get-Item $exe).Length / 1KB)) KB) and $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"

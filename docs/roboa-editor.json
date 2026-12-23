@@ -4275,7 +4275,7 @@
                     "code": "claude mcp add --scope user roboa-editor -- \"<RoboaEditor.exe 경로>\" --mcp",
                     "lang": "powershell"
                   },
-                  "RoboaEditor.exe --mcp로 켜면 창을 띄우지 않고 ShutdownMode.OnExplicitShutdown 상태에서 표준 입출력(UTF-8, 한 줄에 JSON-RPC 2.0 메시지 하나)만 처리한다. 표준 입력이 닫히면 앱 파이프를 정리하고 끝난다.",
+                  "RoboaEditor.exe --mcp로 켜면 창을 띄우지 않고 ShutdownMode.OnExplicitShutdown 상태에서 표준 입출력(UTF-8, 한 줄에 JSON-RPC 2.0 메시지 하나)만 처리한다. 표준 입력이 닫히면 앱 파이프를 정리하고 끝난다. 경로는 설치 폴더의 실행 파일(%LOCALAPPDATA%\\Programs\\RoboaEditor\\RoboaEditor.exe)로 적으면 버전이 바뀌어도 그대로다. 설치 전에 받아 바탕화면에 둔 파일의 경로로 등록했어도 계속 된다.",
                   "지원하는 JSON-RPC 메서드는 initialize, ping, tools/list, tools/call이며 id가 없는 알림(notifications/initialized 등)은 응답하지 않는다. initialize 응답에는 서버 이름(roboa-editor), 앱 버전, 도구 사용 안내(instructions)를 담고, tools/list는 AutomationTools.Definitions()를 그대로 돌려준다."
                 ],
                 "facts": [
@@ -5924,28 +5924,35 @@
       {
         "id": "dist",
         "title": "설치와 업데이트",
-        "sub": "실행 파일 하나로 받고 스스로 갱신한다",
+        "sub": "작은 파일 하나로 설치하고 스스로 갱신한다",
         "source": [
           "src/RoboaEditor.App/Updater.cs",
           "src/RoboaEditor.App/FileAssociations.cs",
-          "src/RoboaEditor.App/AppInfo.cs"
+          "src/RoboaEditor.App/AppInfo.cs",
+          "src/RoboaEditor.App/Installation.cs",
+          "src/RoboaEditor.Setup/Program.cs"
         ],
         "children": [
           {
             "id": "dist-get",
-            "title": "받기와 첫 실행",
-            "sub": "설치 없이 파일 하나, 첫 실행만 느리다",
+            "title": "받기와 설치, 제거",
+            "sub": "두 번 누르면 설치하고 바로 연다",
             "source": [
-              "scripts/package.ps1",
-              "Directory.Build.props",
-              "src/RoboaEditor.App/RoboaEditor.App.csproj",
-              "src/RoboaEditor.App/Updater.cs"
+              "src/RoboaEditor.Setup/Program.cs",
+              "src/RoboaEditor.Setup/Installer.cs",
+              "src/RoboaEditor.Setup/Launch.cs",
+              "src/RoboaEditor.Setup/Uninstaller.cs",
+              "src/RoboaEditor.Setup/SetupWindow.cs",
+              "src/RoboaEditor.Setup/Installation.cs",
+              "scripts/package.ps1"
             ],
             "body": [
-              "GitHub 릴리스에서 RoboaEditor.exe 하나만 내려받아 실행한다. 64비트 Windows용 .NET 런타임(self-contained), plugins 아래 플러그인, editors 아래 한글·Word 웹 편집기가 모두 단일 실행 파일에 묶여 있다.",
-              "릴리스 파일 이름에는 버전을 붙이지 않는다. 자동 업데이트가 내려받은 실행 파일을 제자리에서 교체하며 이름을 그대로 유지하기 때문이며, 덕분에 최신 내려받기 주소가 항상 최신 버전을 가리킨다. 실행 파일이 놓인 위치가 곧 기본 앱 등록과 업데이트 대상 경로가 되므로, 다운로드 폴더보다 정해 둔 폴더에 두고 쓰는 편이 좋다.",
-              "코드 서명을 하지 않은 실행 파일이라 처음 열 때 'Windows의 PC 보호'(SmartScreen) 창이 나올 수 있으며, [추가 정보] → [실행]으로 연다.",
-              "단일 실행 파일은 버전마다 처음 실행할 때 %TEMP%\\.net\\<실행 파일 이름>\\<해시>\\ 폴더에 스스로 압축을 풀고, 다음 실행부터는 풀려 있는 폴더를 그대로 쓴다. 그래서 새 버전의 첫 실행만 더 걸린다. 풀린 폴더는 자동으로 지워지지 않으므로, 켤 때마다 Updater.RemoveOldExtractions가 같은 실행 파일 이름 아래의 예전 버전 폴더를 지운다. 삭제 전에 .old로 이름부터 바꿔 보아 다른 프로세스가 사용 중인 폴더를 반쯤 지우지 않으며, DOTNET_BUNDLE_EXTRACT_BASE_DIR로 기본 추출 경로를 따로 지정한 경우에는 정리하지 않는다."
+              "받는 파일을 작게 나눈 까닭은 처음 켤 때의 무반응을 없애기 위해서다. Windows 백신은 처음 보는 실행 파일을 다 검사한 뒤에야 첫 코드를 돌리므로, 앱을 통째로 묶은 178MB 파일(1.47까지)은 창을 먼저 띄우게 고쳐도 5~8초 동안 아무것도 보이지 않았다. 작은 파일은 처음에도 1~3초, 다음부터는 0.3초 안에 창이 뜬다.",
+              "RoboaEditor.Setup은 런타임을 담지 않고 Windows에 들어 있는 .NET Framework 4.8로 돈다. 켜면 앱이 없거나 자신이 설치된 것보다 새 버전일 때만 설치한다. 본체의 주소와 SHA-256은 빌드할 때 이 파일에 적어 두므로 같은 릴리스의 본체만 설치된다. <버전>.tmp에 다 푼 뒤 이름을 바꾸고 마지막에 current 파일을 쓰므로, 중간에 끊겨도 반쯤 설치된 앱이 켜지지 않는다. 받지 못하면 까닭과 [다시 하기]를 보여 준다.",
+              "설치가 끝나면 자신을 설치 폴더에 베껴 두고, 그 사본이 버전이 바뀌어도 그대로인 실행 파일 노릇을 한다. 바탕화면과 시작 메뉴의 바로 가기, 파일 연결이 모두 이것을 가리키며, 받은 인자를 current에 적힌 버전의 앱에 넘긴다(약 0.05초). 받은 파일은 설치 뒤에 지워도 된다. 받은 파일이 바탕화면에 있으면 그것을 눌러도 되므로 바탕화면 바로 가기는 만들지 않는다. 이미 맞는 바로 가기는 다시 쓰지 않는다.",
+              "앱의 창이 Launch.Patience 안에 뜨지 않으면 여는 중이라는 창을 띄우고, 앱의 창이 뜨면 닫는다. --mcp로 켜면 창 없이 설치하고, 표준 입출력을 앱에 그대로 물려준 채 앱이 끝날 때까지 기다린다.",
+              "제거는 Windows 설정의 앱 목록에서 한다. 앱 창이 열려 있으면 닫아 달라고 하고, 창 없이 도는 MCP 서버는 끝낸다. 파일 연결, 바로 가기, 설치 폴더를 지우고, 설정과 도장(%LOCALAPPDATA%\\<이름>)은 [설정과 도장도 지우기]를 고르지 않으면 남긴다. 돌고 있는 자신은 지울 수 없어 임시 폴더에 베껴 거기서 지운다.",
+              "코드 서명을 하지 않은 실행 파일이라 처음 열 때 'Windows의 PC 보호'(SmartScreen) 창이 나올 수 있으며, [추가 정보] → [실행]으로 연다."
             ],
             "facts": [
               [
@@ -5961,12 +5968,16 @@
                 "Windows 10·11 (win-x64), 별도 .NET 설치 불필요"
               ],
               [
-                "압축 해제 위치",
-                "%TEMP%\\.net\\<실행 파일 이름>\\<해시>\\"
+                "설치 폴더",
+                "%LOCALAPPDATA%\\Programs\\RoboaEditor\\ (<버전>\\, current, RoboaEditor.exe)"
               ],
               [
-                "게시 옵션",
-                "PublishSingleFile, IncludeAllContentForSelfExtract, EnableCompressionInSingleFile, ReadyToRunPlugins"
+                "앱 목록 등록",
+                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RoboaEditor"
+              ],
+              [
+                "조용한 제거",
+                "\"<설치 폴더>\\RoboaEditor.exe\" --uninstall --quiet"
               ]
             ],
             "at": [
@@ -5984,10 +5995,10 @@
               "src/RoboaEditor.App/ViewerPane.Settings.cs"
             ],
             "body": [
-              "단일 실행 파일 릴리스를 켜면 창을 띄운 뒤 백그라운드에서 현재 사용자 레지스트리(HKCU)에 파일 열기 후보로 조용히 등록한다(App.RegisterQuietly, FileAssociations.EnsureRegistered). 관리자 권한은 필요 없다. 개발 빌드, 압축을 풀어 쓰는 형태, 알파 판은 자동 등록하지 않는다.",
-              "등록이 완료되면 그 PC에 기본 앱이 없던 파일 종류(Office나 한글이 없는 PC의 엑셀·Word·한글 파일 등)는 바로 더블클릭으로 열리고, 탐색기의 '연결 프로그램'에도 나타난다. 등록은 기존 등록이 없거나 등록된 실행 파일이 사라졌을 때(파일을 옮기거나 지운 뒤 다시 켠 경우), 그리고 같은 실행 파일인데 버전(RegisteredVersion)이 달라졌을 때만 다시 한다. 다른 폴더에 받아 둔 같은 앱이 이미 등록을 맡고 있으면 건드리지 않는다.",
+              "설치된 앱을 켜면 창을 띄운 뒤 백그라운드에서 현재 사용자 레지스트리(HKCU)에 파일 열기 후보로 조용히 등록한다(App.RegisterQuietly, FileAssociations.EnsureRegistered). 열기 명령은 버전이 바뀌어도 그대로인 설치 폴더의 실행 파일을 가리킨다. 관리자 권한은 필요 없다. 개발 빌드와 알파 판은 자동 등록하지 않는다.",
+              "등록이 완료되면 그 PC에 기본 앱이 없던 파일 종류(Office나 한글이 없는 PC의 엑셀·Word·한글 파일 등)는 바로 더블클릭으로 열리고, 탐색기의 '연결 프로그램'에도 나타난다. 등록은 기존 등록이 없거나, 설치하기 전에 받아 쓰던 실행 파일처럼 다른 파일이 맡고 있거나, 버전(RegisteredVersion)이 달라졌을 때만 다시 한다.",
               "PDF·사진·동영상처럼 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램의 자동 변경을 막아 두었으므로 사용자가 직접 골라야 한다. 메뉴의 [기본 앱으로 설정]을 누르면 Windows 설정의 기본 앱 화면 가운데 이 앱의 항목을 열어 준다(FileAssociations.OpenDefaultAppsSettings, 알파 판에서는 메뉴에서 숨김). 등록 후 해당 종류의 파일을 처음 열 때 Windows가 어떤 앱으로 열지 한 번 묻기도 한다.",
-              "등록 시 불러온 플러그인의 Extensions와 웹 보기 화면의 views를 모아 ProgID 5개와 확장자별 연결 정보를 기록한다. 같은 확장자를 여러 플러그인이 맡으면 동영상 → 사진 → 문서 → 표 → 3D 모델 순서가 우선한다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶이므로 실행 파일 이름이 바뀌어도 설정이 남도록 ProgID는 MediaPlayer.*를 유지한다. 앱을 지우기 전에 --unregister를 실행하면 이 등록을 모두 제거한다.",
+              "등록 시 불러온 플러그인의 Extensions와 웹 보기 화면의 views를 모아 ProgID 5개와 확장자별 연결 정보를 기록한다. 같은 확장자를 여러 플러그인이 맡으면 동영상 → 사진 → 문서 → 표 → 3D 모델 순서가 우선한다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶이므로 실행 파일 이름이 바뀌어도 설정이 남도록 ProgID는 MediaPlayer.*를 유지한다. 앱을 제거할 때 --unregister로 이 등록을 모두 지운다. 릴리스와 알파는 ProgID가 같으므로 다른 앱이 맡고 있으면 그대로 둔다(FileAssociations.Release).",
               {
                 "head": [
                   "항목",
@@ -6054,11 +6065,12 @@
           {
             "id": "dist-update",
             "title": "자동 업데이트",
-            "sub": "GitHub 릴리스를 확인해 바꿔 끼운다",
+            "sub": "GitHub 릴리스를 확인해 옆에 설치하고 다시 켠다",
             "source": [
               "src/RoboaEditor.App/Updater.cs",
               "Directory.Build.props",
-              "src/RoboaEditor.App/MainWindow.xaml.cs"
+              "src/RoboaEditor.App/MainWindow.xaml.cs",
+              "src/RoboaEditor.App/Installation.cs"
             ],
             "children": [
               {
@@ -6098,7 +6110,7 @@
                       ],
                       [
                         "사용자가 시킬 때 (ViewerPane.CheckForUpdate)",
-                        "메뉴의 [지금 업데이트 확인]을 누르면 즉시 확인한다. 새 버전이 없으면 상태 줄에 최신 버전·다른 창 열림·미지원·연결 실패 사유를 알린다.",
+                        "메뉴의 [지금 업데이트 확인]을 누르면 즉시 확인한다. 새 버전이 없으면 상태 줄에 최신 버전·미지원·연결 실패 사유를 알린다.",
                         "설정과 무관하게 항상 동작"
                       ]
                     ]
@@ -6126,18 +6138,19 @@
               },
               {
                 "id": "dist-update-swap",
-                "title": "받아서 바꿔 끼우기",
-                "sub": "해시를 맞춰 본 뒤 앱이 끝나면 바꾼다",
+                "title": "받아서 옆에 설치하기",
+                "sub": "해시를 맞춰 본 뒤 새 폴더에 풀고 다시 켠다",
                 "source": [
                   "src/RoboaEditor.App/Updater.cs",
+                  "src/RoboaEditor.App/Installation.cs",
                   "src/RoboaEditor.App/Dialogs/UpdateWindow.cs",
                   "src/RoboaEditor.App/App.xaml.cs"
                 ],
                 "body": [
-                  "Updater.FindLatestAsync는 GitHub 릴리스 API에서 tag_name의 버전을 세 자리로 정규화해 현재 버전과 비교하고, .exe 자산과 sha256: 다이제스트를 함께 읽는다. Updater.InstallAsync는 진행률 창(UpdateWindow)을 앱이 열릴 모니터 가운데에 띄우고 %LOCALAPPDATA%\\<어셈블리 이름>\\Updates\\<버전>\\download.exe로 내려받은 뒤, 실제 SHA-256 해시가 릴리스 다이제스트와 일치할 때만 다음 단계로 넘어간다.",
-                  "검증이 끝나면 같은 버전 폴더에 UTF-8 BOM으로 apply.ps1을 쓰고 숨은 Windows PowerShell로 실행한 뒤, 앱을 즉시 종료한다. 스크립트는 작은 진행 안내 창을 띄운 채 기존 앱 프로세스가 끝나기를 기다렸다가 실행 파일을 교체한다.",
-                  "교체는 우선 기존 실행 파일을 제자리에서 열어 내용만 덮어쓴다(Write-InPlace). 파일 자체를 지우고 새로 만들지 않아 바탕화면 아이콘이 밀리지 않으며, 기존 파일에 남아 있을 수 있는 Zone.Identifier 스트림도 지워 보안 경고가 반복되지 않게 한다. MCP 서버처럼 같은 실행 파일을 붙잡고 있는 다른 프로세스가 있어 덮어쓸 수 없으면, 기존 실행 파일을 %LOCALAPPDATA%\\<어셈블리 이름>\\Replaced\\로 옮겨 비켜 두고(드라이브가 달라 옮길 수 없으면 제자리에서 .old로 이름 변경) 새 파일을 원래 자리에 놓는다.",
-                  "교체가 끝나면 업데이트 폴더(Updates\\<버전>\\)를 지우고, ROBOA_EDITOR_OPEN_AT 환경 변수에 모니터 좌표를 담아 새 버전을 실행한다. 열어 둔 탭과 받는 동안 넘어온 파일(MainWindow.FilesToReopen)을 인자로 넘긴다. 새 버전은 첫 실행 압축 해제 때문에 창이 늦게 뜨므로 스크립트의 안내 창은 새 버전의 창 핸들이 생길 때까지 그대로 둔다. 비켜 둔 예전 실행 파일은 새 버전이 켜질 때 Updater.RemoveReplacedExecutables가 지우며, 아직 사용 중인 파일은 다음 실행 때 다시 지워 본다."
+                  "Updater.FindLatestAsync는 GitHub 릴리스 API에서 tag_name의 버전을 세 자리로 정규화해 현재 버전과 비교하고, .zip 자산과 sha256: 다이제스트를 함께 읽는다. Updater.InstallAsync는 진행률 창(UpdateWindow)을 앱이 열릴 모니터 가운데에 띄우고 본체를 내려받아, SHA-256이 릴리스 다이제스트와 일치할 때만 설치 폴더의 <버전>\\에 풀고 current 파일을 새 버전으로 바꾼다(Installation.Use).",
+                  "버전마다 폴더가 따로라 켜져 있는 앱의 파일을 바꿔 끼울 일이 없다. 그래서 앱이 끝나기를 기다리는 도우미 프로그램이 필요 없고, AI 도구가 켠 MCP 서버처럼 예전 버전이 돌고 있어도 업데이트된다. 돌던 것은 끝날 때까지 예전 버전으로 돈다.",
+                  "App.Restart는 앱을 끝내고, 단일 인스턴스 자리를 비운 뒤(OnExit) 사람이 눌렀던 실행 파일을 다시 켠다. 열어 둔 탭과 받는 동안 넘어온 파일(MainWindow.FilesToReopen)은 인자로, 모니터 좌표는 ROBOA_EDITOR_OPEN_AT 환경 변수로 넘긴다. 새 버전은 창을 띄운 뒤 Installation.RemoveOld로 예전 버전 폴더를 지우며, 쓰고 있는 폴더는 이름이 바뀌지 않으므로 두었다가 다음에 다시 지워 본다.",
+                  "1.47까지의 앱은 최신 릴리스의 .exe 자산을 받아 자기 자리에 바꿔 끼운다. 그 자산이 이제 설치 프로그램이므로, 업데이트 한 번으로 새 방식의 앱이 설치되고 하던 파일이 다시 열린다. 바탕화면에 두고 쓰던 파일은 그 자리에서 계속 실행 파일로 쓸 수 있다. 이 길이 이어지도록 릴리스의 .exe 자산은 설치 프로그램 하나만 둔다."
                 ],
                 "facts": [
                   [
@@ -6149,12 +6162,8 @@
                     "GitHub 자산의 sha256: digest와 내려받은 파일의 SHA-256 대조"
                   ],
                   [
-                    "내려받기 폴더",
-                    "%LOCALAPPDATA%\\<어셈블리 이름>\\Updates\\<버전>\\"
-                  ],
-                  [
-                    "비켜 두기 폴더",
-                    "%LOCALAPPDATA%\\<어셈블리 이름>\\Replaced\\ (다른 드라이브면 제자리 .old)"
+                    "내려받는 자리",
+                    "%LOCALAPPDATA%\\Programs\\<이름>\\<버전>.zip (설치한 뒤 삭제)"
                   ],
                   [
                     "모니터 전달 환경 변수",
@@ -6187,13 +6196,8 @@
                     "rows": [
                       [
                         "미지원 빌드",
-                        "단일 실행 파일이 아니거나(Updater.IsBundled: 풀린 폴더 == 실행 파일 폴더), UpdateRepository가 비어 있음(알파 판 포함)",
+                        "설치된 앱이 아니거나(Installation.IsInstalled), UpdateFeed가 비어 있음(알파 판 포함)",
                         "Check.Unsupported로 건너뜀. 메뉴의 업데이트 항목도 비활성화"
-                      ],
-                      [
-                        "다른 창 열림",
-                        "같은 실행 파일로 켜져 사람의 화면에 창을 띄운 다른 프로세스가 있음(MainWindowHandle != 0)",
-                        "Check.OtherWindowOpen으로 건너뜀. 창 없는 MCP 서버·파일 전달 프로세스·분리 데스크톱 백그라운드 앱은 세지 않음"
                       ],
                       [
                         "백그라운드 자동화",
@@ -6207,17 +6211,17 @@
                       ],
                       [
                         "네트워크·자산 오류",
-                        "Updater.CheckTimeout 초과, 오프라인, .exe 자산 없음, sha256: digest 없음",
+                        "Updater.CheckTimeout 초과, 오프라인, .zip 자산 없음, sha256: digest 없음",
                         "Check.Unreachable로 건너뛰고 지금 버전 유지"
                       ],
                       [
                         "내려받기·해시 실패",
-                        "전송 오류, SHA-256 불일치, 헬퍼 실행 실패",
+                        "전송 오류, SHA-256 불일치, 압축 풀기 실패",
                         "진행률 창을 닫고 잠갔던 창을 풀어 지금 버전 유지"
                       ]
                     ]
                   },
-                  "예외로 실패한 마지막 이유는 %LOCALAPPDATA%\\<어셈블리 이름>\\Updates\\last-error.txt에 남긴다(Updater.LogError). 적용되었거나 받다 만 업데이트 하위 폴더는 다음 Updater.CheckAsync 호출 시 Cleanup이 정리한다."
+                  "예외로 실패한 마지막 이유는 %LOCALAPPDATA%\\<어셈블리 이름>\\update-error.txt에 남긴다(Updater.LogError). 풀다 만 폴더(<버전>.tmp)는 다시 받을 때 지우거나, 더 높은 버전이 켜질 때 지운다."
                 ],
                 "facts": [
                   [
@@ -6226,11 +6230,11 @@
                   ],
                   [
                     "오류 기록 파일",
-                    "%LOCALAPPDATA%\\<어셈블리 이름>\\Updates\\last-error.txt"
+                    "%LOCALAPPDATA%\\<어셈블리 이름>\\update-error.txt"
                   ],
                   [
-                    "번들 판별 기준",
-                    "Updater.IsBundled (실행 파일 폴더와 AppContext.BaseDirectory가 다름)"
+                    "설치 판별 기준",
+                    "Installation.IsInstalled (버전 이름의 폴더에서 돌고 그 위에 실행 파일이 있음)"
                   ]
                 ],
                 "at": [
@@ -6245,11 +6249,11 @@
                 "source": [
                   "src/RoboaEditor.App/DesktopIcon.cs",
                   "src/RoboaEditor.App/App.xaml.cs",
-                  "src/RoboaEditor.App/Updater.cs"
+                  "src/RoboaEditor.App/Installation.cs"
                 ],
                 "body": [
-                  "업데이트 과정에서 실행 파일을 제자리 덮어쓰기하지 못하고 통째로 바꿔 끼우면, Windows 탐색기가 처음 보는 파일로 여겨 바탕화면 아이콘을 정렬된 빈자리로 옮겨 버린다. DesktopIcon은 탐색기의 바탕화면 보기(IFolderView)를 통해 아이콘 좌표를 기억하고 되돌린다.",
-                  "단일 실행 파일 앱이 창을 띄워 실행될 때(Updater.IsBundled) App.OnStartup이 DesktopIcon.RestoreInBackground를 백그라운드 STA 스레드에서 시작하고, 앱이 끝날 때 App.OnExit이 DesktopIcon.Remember를 호출한다. 바탕화면에 실행 파일이 있고 마지막 수정 시각(Written)이 저장된 값과 달라졌으며 아이콘 좌표가 바뀌었으면, SelectAndPositionItems로 기억해 둔 좌표로 되돌린 뒤 새 시각과 좌표를 desktop-icon.json에 저장한다.",
+                  "1.47까지의 앱을 바탕화면에 두고 쓰던 사용자는 새 방식으로 넘어올 때 그 실행 파일이 통째로 바뀐다. 그러면 Windows 탐색기가 처음 보는 파일로 여겨 바탕화면 아이콘을 정렬된 빈자리로 옮겨 버리므로, DesktopIcon이 탐색기의 바탕화면 보기(IFolderView)를 통해 아이콘 좌표를 기억하고 되돌린다. 지키는 파일은 사람이 누른 실행 파일(Installation.StartedFrom)이며, RoboaEditor.Setup이 ROBOA_EDITOR_LAUNCHER 환경 변수로 알려 준다.",
+                  "설치된 앱이 창을 띄워 실행될 때 App.OnStartup이 DesktopIcon.RestoreInBackground를 백그라운드 STA 스레드에서 시작하고, 앱이 끝날 때 App.OnExit이 DesktopIcon.Remember를 호출한다. 바탕화면에 실행 파일이 있고 마지막 수정 시각(Written)이 저장된 값과 달라졌으며 아이콘 좌표가 바뀌었으면, SelectAndPositionItems로 기억해 둔 좌표로 되돌린 뒤 새 시각과 좌표를 desktop-icon.json에 저장한다.",
                   "탐색기가 바뀐 파일을 인식하는 데 시간이 걸릴 수 있어, 실행 파일이 바뀌었으면 아이콘이 제자리에 있어도 AppearWait 동안 지켜보다가 옮겨지면 되돌린다. 다 지켜보기 전에 앱이 끝나면 자리를 기억하지 않고 다음에 켤 때 다시 한다. 바탕화면 아이콘 자동 정렬이 켜져 있거나(GetAutoArrange() == 0), 탐색기를 찾지 못하거나, 앱이 켜져 있는 동안 이미 실행 파일이 바뀌었으면 자리를 건드리지 않는다."
                 ],
                 "facts": [
@@ -6263,7 +6267,7 @@
                   ],
                   [
                     "건너뛰는 조건",
-                    "아이콘 자동 정렬 켜짐, 단일 실행 파일 아님, 바탕화면에 없음"
+                    "아이콘 자동 정렬 켜짐, 설치된 앱이 아님, 바탕화면에 없음"
                   ]
                 ],
                 "at": [
@@ -6273,9 +6277,9 @@
               }
             ],
             "body": [
-              "앱은 GitHub 최신 릴리스를 조회해 지금보다 높은 버전이 있으면 실행 파일을 내려받아 제자리에서 교체하고 새 버전을 다시 연다. Updater는 확인(CheckAsync)과 설치 준비(InstallAsync)로 나뉘며, 자동 확인과 수동 확인이 같은 경로를 쓴다.",
-              "확인할 저장소는 Directory.Build.props의 UpdateRepository(pargame/roboa-editor)가 정하며, 빌드 시 어셈블리 메타데이터로 들어간다. 현재 실행 중인 버전은 창 메뉴 맨 아래에 앱 이름과 함께 표시된다.",
-              "언제 확인하는지, 파일을 받아 교체하는 절차, 건너뛰기와 실패 처리, 바탕화면 아이콘 자리 복원은 각 하위 블록에서 다룬다."
+              "앱은 GitHub 최신 릴리스를 조회해 지금보다 높은 버전이 있으면 지금 버전 옆에 설치하고 다시 켠다. Updater는 확인(CheckAsync)과 설치(InstallAsync)로 나뉘며, 자동 확인과 수동 확인이 같은 경로를 쓴다.",
+              "확인할 저장소는 Directory.Build.props의 UpdateRepository(pargame/roboa-editor)가 정하며, 조회할 주소(UpdateFeed)가 빌드 시 어셈블리 메타데이터로 들어간다. 현재 실행 중인 버전은 창 메뉴 맨 아래에 앱 이름과 함께 표시된다.",
+              "언제 확인하는지, 받아서 설치하는 절차, 건너뛰기와 실패 처리, 바탕화면 아이콘 자리 복원은 각 하위 블록에서 다룬다."
             ],
             "facts": [
               [
@@ -6354,14 +6358,9 @@
                     "WebEditorView. 백그라운드 AI 자동화 앱은 엔진 프로세스 분리를 위해 별도 폴더 사용"
                   ],
                   [
-                    "Updates\\",
-                    "업데이트 내려받기 하위 폴더(<버전>\\)와 마지막 실패 기록(last-error.txt)",
-                    "Updater. 적용 후 하위 폴더 삭제, 잔여 폴더는 다음 확인 시 정리"
-                  ],
-                  [
-                    "Replaced\\",
-                    "업데이트 중 다른 프로세스가 사용 중이라 비켜 둔 예전 실행 파일",
-                    "Updater.RemoveReplacedExecutables가 다음 실행 때 삭제"
+                    "update-error.txt",
+                    "마지막 업데이트 실패 기록",
+                    "Updater.LogError"
                   ],
                   [
                     "desktop-icon.json",
@@ -6370,7 +6369,7 @@
                   ]
                 ]
               },
-              "임시 폴더(%TEMP%) 아래에는 단일 실행 파일 추출 폴더(%TEMP%\\.net\\<실행 파일 이름>\\<해시>\\)와 클립보드 붙여넣기 임시 파일(%TEMP%\\<어셈블리 이름>\\붙여넣기\\<무작위 이름>\\)이 생긴다. 붙여넣기 임시 폴더는 저장·탭 닫기·다른 파일 이동 시 바로 지우고, 비정상 종료로 남은 폴더는 하루가 지난 뒤 다음 붙여넣기 때 치운다(PastedFiles)."
+              "임시 폴더(%TEMP%) 아래에는 클립보드 붙여넣기 임시 파일(%TEMP%\\<어셈블리 이름>\\붙여넣기\\<무작위 이름>\\)이 생긴다. 1.47까지의 앱이 풀어 둔 %TEMP%\\.net\\<실행 파일 이름>\\과 데이터 폴더의 Updates\\, Replaced\\는 설치된 앱이 켜질 때 지운다(Installation.RemoveOld). 붙여넣기 임시 폴더는 저장·탭 닫기·다른 파일 이동 시 바로 지우고, 비정상 종료로 남은 폴더는 하루가 지난 뒤 다음 붙여넣기 때 치운다(PastedFiles)."
             ],
             "facts": [
               [
@@ -6403,7 +6402,7 @@
               "src/RoboaEditor.App/App.xaml.cs"
             ],
             "body": [
-              "예전 이름(MediaPlayer, RoboaViewer)으로 내려받아 쓰던 사용자도 새로 설치하거나 설정을 다시 맞추지 않고 그대로 이어 쓴다. 자동 업데이트는 실행 파일 이름을 바꾸지 않고 현재 경로의 파일 내용만 새 버전으로 교체하므로, 예전 이름으로 받은 실행 파일도 그 이름 그대로 최신 버전이 된다.",
+              "예전 이름(MediaPlayer, RoboaViewer)으로 내려받아 쓰던 사용자도 새로 설치하거나 설정을 다시 맞추지 않고 그대로 이어 쓴다. 예전 이름으로 받은 실행 파일도 자동 업데이트 한 번으로 설치 프로그램으로 바뀌어 새 방식의 앱을 설치하고, 그 자리에서 이름 그대로 계속 쓸 수 있다.",
               "기본 앱 등록에서는 사용자가 고른 기본 앱 설정이 Windows 레지스트리의 ProgID 이름에 묶여 있으므로, 실행 파일 이름이 바뀌어도 기존 선택이 유지되도록 ProgID를 처음 이름인 MediaPlayer.*(MediaPlayer.Media, MediaPlayer.Image, MediaPlayer.Document, MediaPlayer.Table)로 계속 쓴다(FileAssociations). 등록을 지울 때도 표시 이름이 아니라 Capabilities 경로 값으로 찾아 이전 이름의 등록까지 정리한다.",
               "앱을 켤 때 새 이름의 데이터 폴더(%LOCALAPPDATA%\\RoboaEditor)가 없고 %LOCALAPPDATA%\\RoboaViewer가 있으면 AppInfo.MoveLegacyData가 폴더 전체(설정, 도장, 받아 둔 도구 등)를 새 이름으로 옮긴다. 다른 프로세스가 붙잡고 있어 통째로 옮기지 못하면 새 폴더를 만들고 settings.json만 복사한다. 도장 폴더는 새 도장 폴더가 없고 %LOCALAPPDATA%\\MediaPlayer\\Stamps가 남아 있으면 StampLibrary가 새 위치로 옮기며, 옮기지 못하면 예전 폴더를 그대로 읽는다.",
               "지켜야 할 운영 약속: 예전 버전은 옛 저장소 주소(pargame/roboa-viewer)로 릴리스를 조회하고 GitHub 리다이렉트로 현재 저장소에 닿으므로, pargame/roboa-viewer 이름으로 새 저장소를 만들지 않는다."
@@ -6433,9 +6432,9 @@
           }
         ],
         "body": [
-          "로보아 에디터는 설치 프로그램 없이 실행 파일(RoboaEditor.exe) 하나로 배포한다. .NET 런타임, 플러그인, 한글·Word 웹 편집기가 모두 이 파일에 들어 있어 따로 설치할 것이 없다.",
-          "실행하면 현재 사용자 계정에 파일 열기 후보로 자동 등록하고, 새 버전이 나오면 GitHub 릴리스를 확인해 실행 파일을 제자리에서 바꿔 끼운다.",
-          "설정, 도장 그림, 내려받은 도구 같은 사용자 파일은 실행 파일과 떨어진 사용자 로컬 폴더에 보관해 실행 파일을 옮기거나 바꿔도 유지되며, 예전 이름(MediaPlayer, RoboaViewer)으로 쓰던 환경도 이어받는다."
+          "릴리스에서 RoboaEditor.exe 하나만 받아 두 번 누르면 끝난다. 이 파일은 65KB 남짓한 설치 겸 실행 프로그램(RoboaEditor.Setup)이라 바로 창이 뜨고, 같은 릴리스의 앱 본체(RoboaEditor.zip)를 받아 사용자 폴더에 설치한 뒤 앱을 연다. 고를 것이 없고 관리자 권한도 필요 없다. .NET 런타임, 플러그인, 한글·Word 웹 편집기는 모두 본체에 들어 있다.",
+          "켜면 현재 사용자 계정에 파일 열기 후보로 자동 등록하고, 새 버전이 나오면 지금 버전 옆에 새 버전을 설치한 뒤 다시 켠다. Windows 설정의 앱 목록에서 제거한다.",
+          "설정, 도장 그림, 내려받은 도구 같은 사용자 파일은 설치 폴더와 떨어진 사용자 로컬 폴더에 보관해 업데이트하거나 다시 설치해도 유지되며, 예전 이름(MediaPlayer, RoboaViewer)으로 쓰던 환경도 이어받는다."
         ],
         "at": [
           0,
@@ -6489,7 +6488,11 @@
                   ],
                   [
                     "src/RoboaEditor.App/",
-                    "WPF 앱 본체: 창·탭(MainWindow, ViewerPane), 단일 인스턴스(SingleInstance), 메뉴·단추 꺼내기(ViewerPane.MenuBar, MenuPinDrag), 변환·구간 자르기(ViewerPane.Convert, ViewerPane.Clip), 글 고치기(ViewerPane.TextEdit), 확대·축소(ViewerPane.Zoom), 저장·편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 도장(ViewerPane.Stamp, Stamps), PDF 쓰기(PdfWriter), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors/), 3D 모델(ViewerPane.Model), 플러그인 로더(PluginHost, PluginLoadContext), 기본 앱 등록(FileAssociations), 자동 업데이트(Updater, DesktopIcon), 인쇄(Printing, PrintQueues), 설정·테마·앱 정보(Settings, Themes, AppInfo). 하위 폴더로 표 편집(Table/), 명령 막대(Commands/), 사진 고치기(Photo/), 대화 상자(Dialogs/), AI 채팅(Agent/), MCP·자동화(Automation/)를 둔다"
+                    "WPF 앱 본체: 창·탭(MainWindow, ViewerPane), 단일 인스턴스(SingleInstance), 메뉴·단추 꺼내기(ViewerPane.MenuBar, MenuPinDrag), 변환·구간 자르기(ViewerPane.Convert, ViewerPane.Clip), 글 고치기(ViewerPane.TextEdit), 확대·축소(ViewerPane.Zoom), 저장·편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 도장(ViewerPane.Stamp, Stamps), PDF 쓰기(PdfWriter), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors/), 3D 모델(ViewerPane.Model), 플러그인 로더(PluginHost, PluginLoadContext), 기본 앱 등록(FileAssociations), 설치 자리와 자동 업데이트(Installation, Updater, DesktopIcon), 인쇄(Printing, PrintQueues), 설정·테마·앱 정보(Settings, Themes, AppInfo). 하위 폴더로 표 편집(Table/), 명령 막대(Commands/), 사진 고치기(Photo/), 대화 상자(Dialogs/), AI 채팅(Agent/), MCP·자동화(Automation/)를 둔다"
+                  ],
+                  [
+                    "src/RoboaEditor.Setup/",
+                    "받는 실행 파일: 설치(Installer), 앱 켜기(Launch), 제거(Uninstaller), 창(SetupWindow)"
                   ],
                   [
                     "plugins/RoboaEditor.Plugin.Mpv/",
@@ -6568,7 +6571,7 @@
                   "src/RoboaEditor.App/App.xaml.cs"
                 ],
                 "body": [
-                  "개발 빌드는 dotnet build로 빌드하고 dotnet run --project src/RoboaEditor.App으로 실행한다. 실행 파일 하나로 묶인 배포판이 아니므로 켤 때 자동 업데이트를 확인하지 않고 기본 앱 등록도 건드리지 않는다.",
+                  "개발 빌드는 dotnet build로 빌드하고 dotnet run --project src/RoboaEditor.App으로 실행한다. 설치된 앱이 아니므로 켤 때 자동 업데이트를 확인하지 않고 기본 앱 등록도 건드리지 않는다.",
                   {
                     "code": "dotnet build\ndotnet run --project src/RoboaEditor.App",
                     "lang": "powershell"
@@ -6671,8 +6674,8 @@
                 "body": [
                   "RoboaEditor.App.csproj는 plugins\\*\\*.csproj를 어셈블리 참조 없이(ReferenceOutputAssembly=\"false\") 빌드 순서용으로만 연결한다. 그래서 plugins/ 아래에 새 프로젝트를 추가하면 앱 프로젝트에 따로 등록하지 않아도 함께 빌드되고 배포된다.",
                   "문서 플러그인(RoboaEditor.Plugin.Documents)처럼 Windows SDK 버전이 붙은 대상 프레임워크(net10.0-windows10.0.19041.0)도 함께 빌드되도록 SkipGetTargetFrameworkProperties=\"true\"를 붙인다. 앱을 런타임 포함(SelfContained)으로 게시할 때도 플러그인은 앱의 런타임을 함께 쓰므로, 참조와 파일 수집(CollectPluginFiles) 모두에서 RuntimeIdentifier와 SelfContained를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 한다.",
-                  "빌드가 끝나면 CopyPlugins가 각 플러그인 출력 폴더 전체를 앱 출력의 plugins\\<이름>\\으로 복사하고, 게시할 때는 PublishPlugins가 같은 파일을 ResolvedFileToPublish에 넣어 단일 실행 파일에도 함께 묶는다. 플러그인의 네이티브 DLL은 None 항목으로 두면 앱 출력 폴더까지 따라 복사되므로, mpv 플러그인의 CopyLibmpv처럼 빌드 뒤 자기 출력 폴더에만 직접 복사한다.",
-                  "ReadyToRunPlugins=true로 게시하면 ReadyToRunPlugins 타깃이 단일 파일 관련 속성을 뺀 채 플러그인을 RuntimeIdentifier와 PublishReadyToRun=true로 따로 게시해 앱의 obj 아래(r2r-plugins\\)에 두고, 원래 빌드 출력(_PluginFile)에도 있는 DLL만 바꿔 끼운다. 플러그인 빌드 폴더가 섞이지 않고 네이티브 DLL과 .deps.json 구성도 빌드할 때와 같게 유지된다."
+                  "빌드가 끝나면 CopyPlugins가 각 플러그인 출력 폴더 전체를 앱 출력의 plugins\\<이름>\\으로 복사하고, 게시할 때는 PublishPlugins가 같은 파일을 ResolvedFileToPublish에 넣는다. 플러그인의 네이티브 DLL은 None 항목으로 두면 앱 출력 폴더까지 따라 복사되므로, mpv 플러그인의 CopyLibmpv처럼 빌드 뒤 자기 출력 폴더에만 직접 복사한다.",
+                  "ReadyToRunPlugins=true로 게시하면 ReadyToRunPlugins 타깃이 플러그인을 RuntimeIdentifier와 PublishReadyToRun=true로 따로 게시해 앱의 obj 아래(r2r-plugins\\)에 두고, 원래 빌드 출력(_PluginFile)에도 있는 DLL만 바꿔 끼운다. 플러그인 빌드 폴더가 섞이지 않고 네이티브 DLL과 .deps.json 구성도 빌드할 때와 같게 유지된다."
                 ],
                 "facts": [
                   [
@@ -6864,21 +6867,22 @@
               "src/RoboaEditor.App/RoboaEditor.App.csproj",
               "Directory.Build.props",
               "src/RoboaEditor.App/App.xaml.cs",
-              "src/RoboaEditor.App/ViewerPane.Settings.cs"
+              "src/RoboaEditor.App/ViewerPane.Settings.cs",
+              "scripts/package.ps1"
             ],
             "body": [
-              "릴리스를 올리면 모든 사용자가 업데이트를 받으므로, 고친 내용은 알파 판으로 먼저 써 보고 괜찮을 때 모아서 같은 커밋으로 릴리스한다. scripts/alpha.ps1은 scripts/package.ps1 -Channel alpha로 dist\\RoboaEditorAlpha.exe를 만들어 %LOCALAPPDATA%\\Programs\\로보아 에디터 알파\\에 두고, 바탕화면(-Destination으로 변경 가능)에는 바로 가기만 만든다.",
+              "릴리스를 올리면 모든 사용자가 업데이트를 받으므로, 고친 내용은 알파 판으로 먼저 써 보고 괜찮을 때 모아서 같은 커밋으로 릴리스한다. scripts/alpha.ps1은 scripts/package.ps1 -Channel alpha로 dist에 설치 프로그램과 본체를 만들고, 릴리스를 받은 사람과 같은 길로 설치한다. 다른 점은 본체를 인터넷이 아니라 dist에서 가져오는 것뿐이라 설치 과정까지 매번 시험된다.",
               {
                 "code": "powershell -ExecutionPolicy Bypass -File scripts/alpha.ps1",
                 "lang": "powershell"
               },
-              "바탕화면의 실행 파일을 바꾸면 탐색기가 아이콘을 빈자리로 옮기므로, 바로 가기는 없을 때 한 번만 만들고 다시 건드리지 않는다. 알파가 켜져 있어 옛 실행 파일을 지우지 못하면 %LOCALAPPDATA%\\RoboaEditorAlpha\\Replaced\\로 비켜 둔 뒤 새 파일을 복사하며, 비켜 둔 파일은 다음에 알파를 켤 때 지운다. 배치한 뒤에는 --mcp로 initialize와 get_state를 한 번 불러 보이지 않는 백그라운드 데스크톱에서 단일 실행 파일 압축 풀기와 백신 검사를 미리 끝내 둔다.",
-              "-p:Channel=alpha로 빌드하면 어셈블리 이름(RoboaEditorAlpha), 창 제목(로보아 에디터 알파), 아이콘(app-alpha.ico)이 릴리스와 달라져 쓰던 앱과 함께 켜 두어도 창·단일 인스턴스·설정이 섞이지 않는다. 처음 켤 때 알파 데이터 폴더가 없으면 AppInfo.CopyReleaseData가 쓰던 릴리스 앱의 settings.json(테마·로그인 등)과 Stamps를 복사해 온다. UpdateRepository가 비어 업데이트를 확인하지 않고 기본 앱 등록과 기본 앱 설정 메뉴도 끄며, 창 제목과 메뉴 버전에는 빌드 시각(BuildStamp, MM-dd HH:mm)이 함께 표시된다."
+              "같은 버전으로 여러 번 만들므로 설치 버전에는 만든 때를 붙인다(<버전>.<MMddHHmm>). 알파가 켜져 있어도 옆 폴더에 설치되고 다음에 켤 때 새 것이 열린다. 설치는 --mcp로 시켜 창이 뜨지 않으며, 이어서 initialize와 get_state를 불러 보이지 않는 백그라운드 데스크톱에서 백신 검사를 미리 끝내 둔다. 맞는 바로 가기가 이미 있으면 다시 쓰지 않아 바탕화면 아이콘이 자리를 지킨다.",
+              "-p:Channel=alpha로 빌드하면 어셈블리 이름(RoboaEditorAlpha), 창 제목(로보아 에디터 알파), 아이콘(app-alpha.ico)이 릴리스와 달라져 쓰던 앱과 함께 켜 두어도 창·단일 인스턴스·설정이 섞이지 않는다. 처음 켤 때 알파 데이터 폴더가 없으면 AppInfo.CopyReleaseData가 쓰던 릴리스 앱의 settings.json(테마·로그인 등)과 Stamps를 복사해 온다. UpdateFeed가 비어 업데이트를 확인하지 않고 기본 앱 등록과 기본 앱 설정 메뉴도 끄며, 창 제목과 메뉴 버전에는 빌드 시각(BuildStamp, MM-dd HH:mm)이 함께 표시된다."
             ],
             "facts": [
               [
-                "배치 파일",
-                "%LOCALAPPDATA%\\Programs\\로보아 에디터 알파\\로보아 에디터 알파.exe, 바탕화면에 바로 가기"
+                "설치 자리",
+                "%LOCALAPPDATA%\\Programs\\RoboaEditorAlpha\\, 바탕화면과 시작 메뉴에 바로 가기"
               ],
               [
                 "어셈블리 이름",
@@ -6901,22 +6905,23 @@
           {
             "id": "dev-release",
             "title": "릴리스",
-            "sub": "버전을 올리고 실행 파일 하나를 올린다",
+            "sub": "버전을 올리고 파일 두 개를 함께 올린다",
             "source": [
               "scripts/package.ps1",
               "Directory.Build.props",
               "src/RoboaEditor.App/RoboaEditor.App.csproj",
-              "src/RoboaEditor.App/Updater.cs"
+              "src/RoboaEditor.App/Updater.cs",
+              "src/RoboaEditor.Setup/RoboaEditor.Setup.csproj"
             ],
             "body": [
-              "알파로 확인한 커밋에서 Directory.Build.props의 Version을 올린 뒤 scripts/package.ps1로 단일 실행 파일 dist\\RoboaEditor.exe를 만들고, 태그 v<버전>으로 GitHub 릴리스에 올린다. package.ps1은 -Version을 따로 주지 않으면 Directory.Build.props의 Version을 읽는다.",
+              "알파로 확인한 커밋에서 Directory.Build.props의 Version을 올린 뒤 scripts/package.ps1로 설치 프로그램 dist\\RoboaEditor.exe와 본체 dist\\RoboaEditor.zip을 만들고, 태그 v<버전>으로 GitHub 릴리스에 함께 올린다. 설치 프로그램에 본체의 주소와 SHA-256이 적혀 있어 둘 가운데 하나만 바꿔 올리면 설치되지 않는다. package.ps1은 -Version을 따로 주지 않으면 Directory.Build.props의 Version을 읽는다.",
               "버전은 세 자리다. 쓰던 파일·설정이 통하지 않거나 자동 업데이트로 넘어올 수 없게 바뀌면 맨 앞을, 기능이 생기거나 바뀌면 가운데를, 고치기만 했으면 맨 뒤를 올린다. 앞자리를 올리면 뒷자리는 0으로 돌린다.",
               {
-                "code": "powershell -ExecutionPolicy Bypass -File scripts/package.ps1\ngh release create v<버전> dist/RoboaEditor.exe --title \"로보아 에디터 <버전>\"",
+                "code": "powershell -ExecutionPolicy Bypass -File scripts/package.ps1\ngh release create v<버전> dist/RoboaEditor.exe dist/RoboaEditor.zip --title \"로보아 에디터 <버전>\"",
                 "lang": "powershell"
               },
-              "package.ps1은 win-x64 런타임 포함(--self-contained), Release 구성, DebugType=none에 PublishSingleFile, IncludeAllContentForSelfExtract, EnableCompressionInSingleFile, ReadyToRunPlugins를 켜고 게시한다. ReadyToRunPlugins는 플러그인의 .NET 어셈블리만 미리 기계어로 바꿔 두어 엑셀·문서를 처음 열 때 JIT 대기를 줄이고, 앱 본체는 얻는 시간에 비해 실행 파일이 지나치게 커지므로 바꾸지 않는다. 플러그인과 웹 편집기 파일은 게시 목록(ResolvedFileToPublish)에 plugins\\<이름>\\, editors\\<이름>\\ 경로로 들어가 단일 실행 파일에 함께 묶이고, 처음 실행할 때 풀린 AppContext.BaseDirectory 아래에서 찾는다.",
-              "릴리스 파일 이름(RoboaEditor.exe)에는 버전을 넣지 않는다. 자동 업데이트가 받은 파일을 제자리에서 바꿔 끼우며 원래 이름을 유지하기 때문이며, 덕분에 releases/latest/download/RoboaEditor.exe 주소가 항상 최신 버전을 가리킨다. 업데이터(Updater)는 v<버전> 태그와 .exe 자산의 GitHub SHA-256 다이제스트를 확인해 업데이트한다."
+              "package.ps1은 win-x64 런타임 포함(--self-contained), Release 구성, DebugType=none에 ReadyToRunPlugins를 켜고 게시해 zip으로 묶은 뒤, 그 SHA-256을 넣어 RoboaEditor.Setup을 빌드한다. ReadyToRunPlugins는 플러그인의 .NET 어셈블리만 미리 기계어로 바꿔 두어 엑셀·문서를 처음 열 때 JIT 대기를 줄이고, 앱 본체는 얻는 시간에 비해 받을 파일이 지나치게 커지므로 바꾸지 않는다. 플러그인과 웹 편집기 파일은 게시 목록(ResolvedFileToPublish)에 plugins\\<이름>\\, editors\\<이름>\\ 경로로 들어가고, 앱은 AppContext.BaseDirectory 아래에서 찾는다. RoboaEditor.Setup은 패키지를 받지 않고 Windows에 있는 .NET Framework 어셈블리를 참조해 빌드한다.",
+              "릴리스 파일 이름에는 버전을 넣지 않아 releases/latest/download/RoboaEditor.exe 주소가 항상 최신 버전을 가리킨다. 업데이터(Updater)는 v<버전> 태그와 .zip 자산의 GitHub SHA-256 다이제스트를 확인해 업데이트한다. 1.47까지의 앱은 첫 번째 .exe 자산을 받으므로 .exe는 하나만 올린다."
             ],
             "facts": [
               [
@@ -6929,11 +6934,11 @@
               ],
               [
                 "산출물",
-                "dist/RoboaEditor.exe (이름에 버전 없음)"
+                "dist/RoboaEditor.exe, dist/RoboaEditor.zip (이름에 버전 없음)"
               ],
               [
                 "게시 옵션",
-                "win-x64, --self-contained, PublishSingleFile, IncludeAllContentForSelfExtract, EnableCompressionInSingleFile, ReadyToRunPlugins, DebugType=none"
+                "win-x64, --self-contained, ReadyToRunPlugins, DebugType=none"
               ]
             ],
             "at": [
@@ -7050,7 +7055,7 @@
         ],
         "body": [
           "저장소의 폴더 구성과 빌드·실행·자동 점검 방법, 코드를 고칠 때 지키는 공통 약속, 알파 시험판과 정식 릴리스를 만드는 절차를 다룬다.",
-          "공통 빌드 속성(.NET 10 Windows, x64, 버전, 자동 업데이트 저장소 UpdateRepository, AI 채팅 서버 AgentService)은 저장소 루트의 Directory.Build.props에서 관리한다. 수정한 내용은 자동 점검과 알파 판으로 먼저 확인한 뒤 같은 커밋에서 릴리스 실행 파일을 만든다."
+          "공통 빌드 속성(.NET 10 Windows, x64, 버전, 자동 업데이트 저장소 UpdateRepository, AI 채팅 서버 AgentService)은 저장소 루트의 Directory.Build.props에서 관리한다. 수정한 내용은 자동 점검과 알파 판으로 먼저 확인한 뒤 같은 커밋에서 릴리스 파일을 만든다."
         ],
         "facts": [
           [
@@ -7090,7 +7095,7 @@
       "로보아 에디터는 세 가지 목표를 두고 만드는 Windows 편집기다. 동영상·사진·문서·표를 한 창에서 보고 고치는 편집기, 로보아 직원이 한글·Office·별도 뷰어 대신 쓰는 사내 표준 편집기, 그리고 사람과 AI가 같은 파일을 함께 고치는 편집기가 최종 목표다.",
       "지금은 C#·WPF(.NET 10, x64) 앱으로 동영상·음악, 사진(움직이는 GIF 포함), PDF·Illustrator(.ai)·한글(.hwp·.hwpx)·Word(.docx·.docm·.doc)·마크다운·텍스트 문서, CSV·TSV·엑셀(.xlsx·.xls) 표, 3D 모델(.step·.stp)을 한 창에서 연다. 3D 모델은 보기만 한다. 한글·Word(.docx) 문서는 WebView2 웹 편집기에서, 텍스트·마크다운·표·사진은 앱 화면에서 바로 고쳐 저장하고, 문서와 사진에 도장·서명·로고를 얹거나 다른 형식으로 변환하고 인쇄한다. 앱 안 AI 채팅과 MCP 서버로 사람과 AI가 같은 파일을 함께 다룰 수 있다. 다만 예전 형식(.doc·.xls)은 해당 Office가 깔린 PC에서만 변환해 열고, 엑셀의 차트·피벗 테이블이나 Word의 변경 내용 추적 표시처럼 일부 기능은 제한이 있다.",
       "처음 쓰는 사람도 바로 익힐 수 있게 기본 조작만 전면에 두고, 파일 형식별 엔진은 플러그인 폴더로 분리해 넣고 빼는 것만으로 붙이고 뗀다. 화면 구성과 기본 조작은 창과 탭, 열고 보기, 고치기, 변환과 인쇄에 나눠 담았고, 앱 안 채팅과 외부 AI 도구가 같은 도구로 파일을 다루는 구조는 AI 채팅과 연동에 정리했다.",
-      "형식별 플러그인과 내부 엔진은 플러그인과 엔진에서, 실행 파일 하나 배포·기본 앱 등록·자동 업데이트는 설치와 업데이트에서, 저장소 구조와 빌드·자동 점검·알파·릴리스 절차는 개발과 릴리스에서 다룬다."
+      "형식별 플러그인과 내부 엔진은 플러그인과 엔진에서, 설치와 제거·기본 앱 등록·자동 업데이트는 설치와 업데이트에서, 저장소 구조와 빌드·자동 점검·알파·릴리스 절차는 개발과 릴리스에서 다룬다."
     ],
     "facts": [
       [
