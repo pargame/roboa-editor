@@ -20,10 +20,11 @@
     <div class="text"><div id="name"></div><div id="detail"></div></div>
     <div data-place="card"></div>
   </div>
+  <svg id="gizmo" viewBox="-42 -42 84 84" role="group" aria-label="모델의 축"></svg>
   <div id="views" class="panel" data-place="views"></div>
   <div id="bar" class="panel">
     <button id="list" aria-pressed="true">부품 목록</button>
-    <label><span data-place="explode"></span><input id="amount" type="range" min="0" max="100" value="0" aria-label="분해 정도"></label>
+    <label><span data-place="explode"></span><input id="amount" type="range" min="0" max="100" value="0" aria-label="분해 정도"><span data-place="axis" role="group" aria-label="벌리는 방향"></span></label>
     <div data-place="bar"></div>
   </div>
   <div id="tip" hidden></div>

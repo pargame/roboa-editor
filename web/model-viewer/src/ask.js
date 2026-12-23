@@ -1,7 +1,7 @@
 // AI 연동이 쓰는 길. 부품을 글로 알려 주고(report), AI가 시킨 대로 화면 상태를 바꾼다(change). 사람이 보는 화면과 같은 상태를 쓴다.
 import { centerOf, sizeOf, union } from './box.js';
 import { headings } from './glide.js';
-import { countOf, focus, isHidden, opened, show, visible } from './state.js';
+import { axisOf, countOf, focus, isHidden, opened, show, visible, wayOf, ways } from './state.js';
 
 // 한 번에 알려 주는 줄 수. 넘치면 깊은 쪽부터 접는다.
 const MAX_LINES = 250;
@@ -62,7 +62,7 @@ export function describe(state) {
     state.focus && `하나만 보는 중 ${label(tree, state.focus)}`,
     state.near && `가까이 보는 중 ${label(tree, state.near)}`,
     hidden.length > 0 && `숨긴 것 ${names(tree, hidden)}`,
-    `분해 ${Math.round(state.amount * 100)}%`,
+    `분해 ${Math.round(state.amount * 100)}%${wayOf(state) ? `(${ways[wayOf(state)].label})` : ''}`,
     state.up && '세워 봄',
   ].filter(Boolean).join(' · ');
 }
@@ -122,7 +122,7 @@ function directionFrom({ direction, azimuth, elevation }) {
 /** 시킨 대로 바꾼 상태의 달라진 부분. 하나라도 틀리면 예외를 내고 아무것도 바꾸지 않는다. 시킨 것이 없으면 null. */
 export function change(state, args) {
   const { tree } = state.model;
-  if (!['reset', 'show', 'hide', 'only', 'near', 'select', 'explode', 'upright', 'direction', 'azimuth', 'elevation'].some((key) => given(args[key]))) return null;
+  if (!['reset', 'show', 'hide', 'only', 'near', 'select', 'explode', 'explode_axis', 'upright', 'direction', 'azimuth', 'elevation'].some((key) => given(args[key]))) return null;
   const next = { ...state, ...(args.reset ? opened(state.model) : {}) };
   const direction = directionFrom(args);
   for (const [key, include] of [['show', true], ['hide', false]])
@@ -143,6 +143,10 @@ export function change(state, args) {
     next.amount = Math.min(Math.max(Number(args.explode), 0), 1);
   }
   if (given(args.upright)) next.up = Boolean(args.upright);
+  if (given(args.explode_axis)) {
+    if (args.explode_axis !== 'auto' && !Object.hasOwn(ways, args.explode_axis)) throw new Error(`explode_axis는 auto, ${Object.keys(ways).join(', ')} 가운데 하나예요`);
+    next.axis = args.explode_axis === 'auto' ? null : axisOf(next, args.explode_axis);
+  }
   if (visible(next, tree.parts).length === 0) throw new Error('모두 숨기면 보여 줄 것이 없어요');
   if (direction || !args.reset) next.look = direction ? { direction } : {};
   return next;

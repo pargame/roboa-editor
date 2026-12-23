@@ -3,6 +3,8 @@ import { forwardKeys, send, serve } from '../../shared/host.js';
 import { change, describe as tell, numberOf, report } from './ask.js';
 import { reachOf, sizeOf, union } from './box.js';
 import { commands, placeCommands } from './commands.js';
+import { createGizmo } from './gizmo.js';
+import { headings } from './glide.js';
 import { createStage } from './scene.js';
 import { back, countOf, createView, focus, opened, select, subject } from './state.js';
 import { createTree } from './tree.js';
@@ -23,9 +25,16 @@ const view = createView();
 // 부품(children 없는 마디)들. 순번은 parts의 leaf와 같다.
 let leaves = [];
 const leafOf = (number) => leaves[view.state.model.parts[number].leaf];
+// 모델의 축 쪽에서 본다. 세워 보는 모델은 Y가 위로 돌아가 있다. 똑바로 위아래에서는 앞이 아래로 가게 조금 비킨다.
+const gizmo = createGizmo($('gizmo'), (axis, sign) => {
+  const [x, y, z] = [0, 1, 2].map((k) => (k === axis ? sign : 0));
+  const [across, deep, high] = view.state.up ? [x, -z, y] : [x, y, z];
+  view.change({ look: { direction: [across, high ? headings.top[1] : deep, high] } });
+});
 const stage = createStage($('canvas'), {
   onPick: (number) => view.state && view.change(select(view.state, number === null ? null : leafOf(number))),
   onHover: point,
+  onTurn: gizmo,
   onFocus: (number) => number !== null && view.change(focus(view.state, leafOf(number))),
 });
 
@@ -117,6 +126,7 @@ forwardKeys({
 // 위아래 막대에 가리지 않는 자리에 모델을 둔다.
 const fitting = new ResizeObserver(() => {
   const { clientWidth: width, clientHeight: height } = $('canvas').parentElement;
+  document.documentElement.style.setProperty('--bar-height', `${$('bar').offsetHeight}px`);
   if (width > 1 && height > 1) stage.resize(width, height, $('views').offsetHeight + EDGE, $('bar').offsetHeight + EDGE);
 });
 for (const area of [$('canvas').parentElement, $('bar')]) fitting.observe(area);
@@ -156,8 +166,7 @@ function read(buffer) {
       shown.resolve();
     } else if (data.done) {
       if (drawn === 0) return stop(new Error('부품의 형상을 읽지 못했어요'));
-      stage.measure();
-      view.change({});
+      view.change({ usual: stage.measure() });
       return stop();
     } else {
       count++;
@@ -184,8 +193,7 @@ function present(model) {
   };
   visit(model.tree);
   $('find').value = '';
-  stage.open(model);
-  view.change(opened(model));
+  view.change({ ...opened(model), usual: stage.open(model) });
   sent = null;
 }
 

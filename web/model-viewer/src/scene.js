@@ -5,17 +5,17 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { calm, createCamera } from './camera.js';
-import { exploded, explosion, moveAt } from './explode.js';
+import { exploded, explosion, moveAt, usualAxis } from './explode.js';
 import { follow } from './glide.js';
 
 // 이만큼 안에서 눌렀다 떼면 돌린 것이 아니라 고른 것으로 본다.
 const CLICK_SLOP = 5;
-// 부품이 분해 막대를, 모델이 세우기를, 나머지가 흐려지는 정도가 뒤따르는 늦음(ms).
-const LAG = { amount: 110, tilt: 150, ghost: 90 };
+// 부품이 분해 막대를, 벌리는 축을, 모델이 세우기를, 나머지가 흐려지는 정도가 뒤따르는 늦음(ms).
+const LAG = { amount: 110, turn: 150, tilt: 150, ghost: 90 };
 // 하나만 볼 때 나머지 부품의 진하기
 const GHOST = 0.05;
 
-export function createStage(canvas, { onPick, onFocus, onHover }) {
+export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
@@ -41,10 +41,13 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
 
   let root = null;
   let parts = [];
+  // 지금 벌리는 거리. 축을 바꾸면 앞의 거리(from)에서 새 거리(to)로 turn만큼 옮겨 간다.
   let moves = [];
+  let turning = { from: [], to: [] };
+  let axis = null;
   let shown = [];
   // 지금 값과 뒤따르는 목표
-  const now = { amount: 0, tilt: 0, ghost: GHOST };
+  const now = { amount: 0, turn: 1, tilt: 0, ghost: GHOST };
   const goal = { ...now };
 
   let queued = false;
@@ -84,6 +87,8 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
     if (!root) return;
     root.rotation.x = now.tilt;
     root.updateMatrixWorld();
+    const { from, to } = turning;
+    moves = now.turn === 1 ? to : to.map((move, i) => move.map((v, k) => from[i][k] + (v - from[i][k]) * now.turn));
     parts.forEach(({ holder }, i) => holder.position.set(...moveAt(moves[i], now.amount)));
     looks.ghost.face.opacity = now.ghost;
   }
@@ -107,9 +112,12 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
     lamp.position.copy(camera.position).add(new Vector3(-0.35, 0.35, 0).applyQuaternion(camera.quaternion).multiplyScalar(distance));
     lamp.target.position.copy(controls.target);
     renderer.render(scene, camera);
+    if (!root) return;
+    const seen = camera.quaternion.clone().invert().multiply(root.quaternion);
+    onTurn([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => new Vector3(...v).applyQuaternion(seen).toArray()));
   }
 
-  /** 새 모델. 부품의 자리만 있고 형상은 add로 하나씩 들어온다. */
+  /** 새 모델. 부품의 자리만 있고 형상은 add로 하나씩 들어온다. measure처럼 벌리는 축을 돌려준다. */
   function open(model) {
     if (root) {
       scene.remove(root);
@@ -122,16 +130,26 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
       root.add(holder);
       return { ...part, holder, mesh: null };
     });
-    Object.assign(now, { amount: 0, tilt: 0, ghost: GHOST });
+    Object.assign(now, { amount: 0, turn: 1, tilt: 0, ghost: GHOST });
+    axis = null;
     Object.assign(goal, now);
     scene.add(root);
-    measure();
+    return measure();
   }
 
-  /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 잰다. */
+  /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 재고, 축을 고르지 않았을 때 벌리는 축을 돌려준다. */
   function measure() {
-    moves = explosion(parts);
+    turning = { from: moves, to: explosion(parts, axis) };
+    now.turn = goal.turn = 1;
     arrange();
+    return usualAxis(parts);
+  }
+
+  function turn(next) {
+    axis = next;
+    turning = { from: moves, to: explosion(parts, axis) };
+    now.turn = 0;
+    goal.turn = 1;
   }
 
   function add({ position, normal, index, edges, colors }, placed) {
@@ -174,6 +192,7 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
     // 서서히 흐려진다.
     if (ghost && !wasGhost) now.ghost = 1;
     wasGhost = ghost;
+    if (state.axis !== axis) turn(state.axis);
     goal.amount = state.amount;
     goal.tilt = state.up ? Math.PI / 2 : 0;
     redraw();

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { change, describe, find, report } from '../src/ask.js';
 import { assemble, engineLayout } from '../src/assembly.js';
 import { reachOf, sizeOf, union } from '../src/box.js';
-import { exploded, explosion } from '../src/explode.js';
+import { exploded, explosion, usualAxis } from '../src/explode.js';
 import { between, directionOf, follow, headingOf } from '../src/glide.js';
 import { readLayout } from '../src/layout.js';
 import { boxOf, geometry, toUtf8 } from '../src/model.js';
@@ -182,6 +182,17 @@ test('겹치지 않은 부품이 섞여 있어도 얼마나 벌리든 놓인 순
   for (const amount of [0.1, 0.25, 0.5, 1]) assert.deepEqual(order(amount), order(0));
 });
 
+test('고른 축으로만 순서대로 벌리고, 멀리 있는 부품이 있어도 속이 벌어진다', () => {
+  // 위(z)가 열린 상자, 속의 부품 셋, 멀리 있는 받침대를 좌우(x)로 벌린다
+  const parts = bodies([[0, 0, 0, 100, 60, 40], [50, 30, 14]], [[10, 10, 5, 30, 50, 7]], [[60, 10, 5, 70, 50, 7]], [[80, 10, 5, 90, 50, 7]], [[2000, 0, 0, 2100, 60, 40]]);
+  assert.equal(usualAxis(parts), 2);
+  assert.deepEqual(explosion(parts, 2), explosion(parts));
+  const moves = explosion(parts, 0);
+  assert.deepEqual(moves[0], [0, 0, 0]);
+  assert.ok(moves.every(([, y, z]) => y === 0 && z === 0));
+  assert.ok(moves[1][0] < 0 && moves[2][0] > 40 && moves[3][0] >= moves[2][0] && moves[4][0] >= moves[3][0]);
+});
+
 test('담은 것이 없으면 가장 큰 부품에서 쌓인 방향으로 벌리고 나란한 부품은 나란히 남는다', () => {
   const moves = explosion(bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 4, 20, 20, 8]], [[50, 50, 4, 60, 60, 8]], [[50, 50, -9, 60, 60, 0]]));
   assert.deepEqual(moves[0], [0, 0, 0]);
@@ -211,6 +222,9 @@ test('AI에게 부품을 번호와 이름으로 알려 주고 시킨 대로 화�
   const next = change(start, { hide: ['bolt', '#2'], explode: 2, direction: 'top' });
   assert.deepEqual([countOf(next, subject(next)), next.amount, next.look.direction[2]], [9, 1, 1]);
   assert.match(describe(next), /보이는 부품 9\/18개 · 숨긴 것 #2 rod-assembly.*분해 100%/);
+  assert.equal(change(start, { explode_axis: 'up-down' }).axis, 2);
+  assert.equal(change(start, { explode_axis: 'up-down', upright: true }).axis, 1);
+  assert.throws(() => change(start, { explode_axis: 'z' }), /explode_axis/);
   assert.equal(change(next, { only: 'plate' }).focus.name, 'plate');
   assert.equal(change(next, { reset: true }).hidden.size, 0);
   assert.equal(change(next, {}), null);

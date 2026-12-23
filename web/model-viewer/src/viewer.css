@@ -141,11 +141,24 @@ canvas { position: absolute; inset: 0; display: block; outline: 0; touch-action:
 #bar > * + *:not(:empty) { margin-inline-start: 5px; padding-inline-start: 7px; border-inline-start: 1px solid var(--line); }
 #bar label { display: flex; align-items: center; gap: 4px; }
 .single #bar label, .single #list { display: none; }
+#gizmo { position: absolute; left: 12px; bottom: 12px; width: 84px; height: 84px; overflow: visible; }
+#gizmo line { stroke: var(--axis); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+#gizmo circle { fill: var(--axis); }
+#gizmo text { fill: #fff; font-size: 10px; font-weight: 700; }
+#gizmo .minus circle { fill: color-mix(in srgb, var(--axis) 25%, var(--app-stage)); stroke: var(--axis); stroke-width: 1.5; }
+#gizmo .ball:hover circle { stroke: var(--app-text); stroke-width: 1.5; }
+.axis-x { --axis: #d9434e; }
+.axis-y { --axis: #4d9a2a; }
+.axis-z { --axis: #3b82d6; }
 #explode { min-width: 74px; }
 #amount { width: 130px; min-width: 60px; margin-inline-end: 6px; accent-color: var(--app-accent); }
 #progress { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
 #progress i { display: block; height: 3px; width: 0; border-radius: 0 2px 2px 0; background: var(--app-accent); transition: width .15s; }
 #progress span { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); color: var(--app-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 막대가 그림 자리까지 오면 막대 위로 올린다. */
+@container (max-width: 940px) {
+  #gizmo { bottom: calc(var(--bar-height, 40px) + 20px); }
+}
 @container (max-width: 720px) {
   #hint { display: none; }
   #card { top: 60px; }

@@ -14,6 +14,8 @@ internal static class ModelTools
     public static IEnumerable<JsonObject> Definitions()
     {
         static JsonObject Of(string type, string description) => new() { ["type"] = type, ["description"] = description };
+        static JsonObject Choice(string description, params string[] values) =>
+            new() { ["type"] = "string", ["enum"] = new JsonArray([.. values.Select(v => (JsonNode)v)]), ["description"] = description };
         static JsonObject Parts(string description) =>
             new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = description };
 
@@ -35,7 +37,7 @@ internal static class ModelTools
             "속을 보려면 케이스를 hide로 숨기거나 only로 그 부품만 봅니다. 파일은 바뀌지 않습니다.",
             new JsonObject
             {
-                ["direction"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("iso", "front", "back", "right", "left", "top", "bottom"), ["description"] = "보는 쪽" },
+                ["direction"] = Choice("보는 쪽", "iso", "front", "back", "right", "left", "top", "bottom"),
                 ["azimuth"] = Of("number", "direction 대신 각도로 정하기: 앞이 0, 오른쪽이 90(도)"),
                 ["elevation"] = Of("number", "올려다보면 음수, 내려다보면 양수(-90~90도)"),
                 ["hide"] = Parts("숨길 부품이나 조립품. 이름이 같은 것은 모두 숨김"),
@@ -44,6 +46,7 @@ internal static class ModelTools
                 ["near"] = Of("string", "이것이 화면에 꽉 차게 가까이. 빈 글이면 풀기"),
                 ["select"] = Of("string", "강조색으로 짚어 줄 부품. 빈 글이면 풀기"),
                 ["explode"] = Of("number", "분해 정도: 0 조립, 1 끝까지"),
+                ["explode_axis"] = Choice("벌리는 방향. auto는 모델에 맞는 축(세워 보면 위아래도 세운 모습 기준)", "auto", "front-back", "up-down", "left-right"),
                 ["upright"] = Of("boolean", "누워 보이는 모델을 세울지"),
                 ["reset"] = Of("boolean", "먼저 처음 열었을 때로 되돌리고 나머지를 적용"),
                 ["max_size"] = Of("integer", "그림의 긴 변(픽셀, 기본 1280, 최대 2048)"),

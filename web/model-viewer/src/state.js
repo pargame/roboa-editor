@@ -25,11 +25,18 @@ export const opened = (model) => ({
   near: null,
   hidden: new Set(),
   amount: 0,
+  // 벌리는 축(모델의 0·1·2). null이면 모델에 맞는 축(usual)으로 벌린다.
+  axis: null,
   up: false,
   query: '',
   // 새로 바꿀 때마다 시점을 다시 맞춘다. direction이 없으면 보던 쪽에서 맞춘다.
   look: { direction: headings.iso },
 });
+
+/** 화면에서 부르는 벌리는 방향과 모델의 축. 세워 보는 모델은 Y가 위다. */
+export const ways = { 'front-back': { label: '앞뒤', axis: 1 }, 'up-down': { label: '위아래', axis: 2 }, 'left-right': { label: '좌우', axis: 0 } };
+export const axisOf = ({ up }, way) => (up && ways[way].axis > 0 ? 3 - ways[way].axis : ways[way].axis);
+export const wayOf = (state) => Object.keys(ways).find((way) => axisOf(state, way) === (state.axis ?? state.usual));
 
 /** 부품들의 수. 덩어리 여럿으로 된 부품도 하나로 센다. */
 export const countOf = ({ model }, numbers = model.tree.parts) => new Set(numbers.map((n) => model.parts[n].leaf)).size;
