@@ -10,15 +10,19 @@ const FILL = 0.93;
 // 시점을 옮기는 시간과 키로 확대하는 시간(ms).
 const GLIDE = 700;
 const ZOOM = 200;
+// 휠을 이만큼 쉬었다 돌리면 새로 확대하는 것으로 본다(ms).
+const PAUSE = 250;
+// 가장 가까이 다가가는 거리(보는 부품들의 크기에 대한 비율)
+const CLOSEST = 0.001;
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** cornersOf(numbers)는 부품들의 테두리 상자 꼭짓점(지금 놓인 자리)이다. */
-export function createCamera(canvas, { cornersOf, redraw }) {
+/** cornersOf(numbers)는 부품들의 테두리 상자 꼭짓점(지금 놓인 자리), depthAt(x, y)는 화면의 그 자리(0~1)에 보이는 부품까지의 깊이(없으면 null)다. */
+export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 1000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
   controls.zoomToCursor = true;
-  controls.zoomSpeed = 1.4;
+  controls.zoomSpeed = 2;
   controls.enableDamping = !calm.matches;
 
   let subject = [];
@@ -79,7 +83,7 @@ export function createCamera(canvas, { cornersOf, redraw }) {
     settle();
     const { reach } = middle(cornersOf(subject));
     flight = { from: here(), to, start: performance.now(), time: calm.matches ? 0 : time };
-    controls.minDistance = Math.min(controls.minDistance, reach * 0.01);
+    controls.minDistance = Math.min(controls.minDistance, reach * CLOSEST);
     controls.maxDistance = Infinity;
     if (flight.time === 0) advance(flight.start);
     redraw();
@@ -97,12 +101,29 @@ export function createCamera(canvas, { cornersOf, redraw }) {
     camera.position.copy(controls.target).addScaledVector(new Vector3(...directionOf(at)), at.distance);
     if (progress >= 1) {
       flight = null;
-      controls.minDistance = reach * 0.01;
+      controls.minDistance = reach * CLOSEST;
       controls.maxDistance = Math.max(at.distance, reach) * 30;
     }
     controls.update();
     redraw();
   }
+
+  /** 바라보는 점을 화면의 그 자리에 보이는 부품의 깊이로 옮긴다. 확대는 바라보는 점까지의 거리에 비례하므로, 그대로 두면 그 점보다 뒤에 있는 부품에는 다가가지 못한다. 보이는 모습은 바뀌지 않는다. */
+  function aim(x, y) {
+    camera.updateMatrixWorld();
+    const depth = depthAt(x, y);
+    if (depth !== null) controls.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), Math.max(depth, controls.minDistance));
+  }
+
+  let turned = { time: -Infinity };
+  // OrbitControls보다 먼저 받는다. 이어서 돌리는 동안에는 같은 부품으로 다가간다.
+  canvas.addEventListener('wheel', ({ clientX, clientY, timeStamp: time }) => {
+    if (time - turned.time > PAUSE || clientX !== turned.clientX || clientY !== turned.clientY) {
+      const area = canvas.getBoundingClientRect();
+      aim((clientX - area.left) / area.width, (clientY - area.top) / area.height);
+    }
+    turned = { clientX, clientY, time };
+  }, { capture: true, passive: true });
 
   // 옮겨 가는 중에 끌거나 휠을 돌리면 그 자리에서 손에 넘긴다.
   controls.addEventListener('start', () => {
@@ -127,6 +148,7 @@ export function createCamera(canvas, { cornersOf, redraw }) {
       advance(performance.now());
     },
     zoom(factor) {
+      if (!flight) aim(0.5, 0.5);
       const now = flight?.to ?? here();
       const to = now.distance === undefined ? { ...now, ...fit(cornersOf(subject), now) } : now;
       untouched = false;

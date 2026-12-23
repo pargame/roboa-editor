@@ -4,6 +4,7 @@ import {
   MeshStandardMaterial, NeutralToneMapping, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { centerOf } from './box.js';
 import { calm, createCamera } from './camera.js';
 import { exploded, explosion, moveAt, usualAxis } from './explode.js';
 import { follow } from './glide.js';
@@ -65,7 +66,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     const box = exploded(parts[i].box, moves[i], now.amount);
     return [0, 1, 2, 3, 4, 5, 6, 7].map((c) => new Vector3(box[c & 1 ? 3 : 0], box[c & 2 ? 4 : 1], box[c & 4 ? 5 : 2]).applyQuaternion(root.quaternion));
   });
-  const eye = createCamera(canvas, { cornersOf, redraw });
+  const eye = createCamera(canvas, { cornersOf, depthAt, redraw });
 
   let last = null;
   function advance(time) {
@@ -205,11 +206,32 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
   }
 
   /** 화면의 이 자리(왼쪽 위 0,0부터 오른쪽 아래 1,1까지)에 보이는 부품. */
-  function hitAt(x, y) {
+  const hitAt = (x, y) => strike(x, y)?.object.userData.number ?? null;
+
+  function strike(x, y) {
     raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), eye.camera);
     // 흐린 부품은 지나쳐 안쪽 부품을 고른다.
     const targets = shown.map((i) => parts[i].mesh).filter((mesh) => mesh && solid.has(mesh.material));
-    return raycaster.intersectObjects(targets, false)[0]?.object.userData.number ?? null;
+    return raycaster.intersectObjects(targets, false)[0] ?? null;
+  }
+
+  /** 화면의 이 자리에 보이는 부품까지의 깊이. 빈 곳이면 화면에서 가장 가까운 부품의 것이고, 앞에 부품이 없으면 null이다. */
+  function depthAt(x, y) {
+    const { camera } = eye, forward = camera.getWorldDirection(new Vector3());
+    const depthOf = (point) => point.clone().sub(camera.position).dot(forward);
+    const struck = strike(x, y);
+    if (struck) return depthOf(struck.point);
+    let nearest = { away: Infinity, depth: null };
+    for (const i of shown) {
+      if (parts[i].mesh && !solid.has(parts[i].mesh.material)) continue;
+      const middle = new Vector3(...centerOf(exploded(parts[i].box, moves[i], now.amount))).applyQuaternion(root.quaternion);
+      const depth = depthOf(middle);
+      if (depth <= 0) continue;
+      const seen = middle.project(camera);
+      const away = Math.hypot((seen.x - (x * 2 - 1)) * camera.aspect, seen.y - (1 - y * 2));
+      if (away < nearest.away) nearest = { away, depth };
+    }
+    return nearest.depth;
   }
 
   // 포인터 아래의 부품은 화면을 그릴 때마다 한 번만 찾는다. 돌리거나 옮기는 중에는 찾지 않는다.
