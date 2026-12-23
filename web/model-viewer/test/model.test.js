@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { change, describe, find, report } from '../src/ask.js';
 import { assemble } from '../src/assembly.js';
 import { reachOf, sizeOf, union } from '../src/box.js';
 import { exploded, explosion } from '../src/explode.js';
@@ -126,6 +127,27 @@ test('시점은 보이는 것만 담고 하나만 보면 그것만 담는다', (
   const hidden = { ...start, ...show(start, first, false) };
   assert.equal(subject(hidden).length, 18 - first.parts.length);
   assert.deepEqual(subject({ ...hidden, ...focus(hidden, first) }), first.parts);
+});
+
+test('AI에게 부품을 번호와 이름으로 알려 주고 시킨 대로 화면을 바꾼다', () => {
+  const model = open(sample('as1-oc-214.stp')), start = opened(model), boxOf = (n) => model.parts[n].box;
+  const text = report(start, {}, boxOf);
+  assert.match(text, /^#1 as1 \(부품 18개\) · 200 × 150 × 84 /m);
+  assert.match(text, /^ {2}#2 rod-assembly/m);
+  assert.equal(find(model.tree, 'bolt').length, 6);
+  assert.deepEqual(find(model.tree, '#2'), [model.tree.children[0]]);
+  assert.equal(report(start, { find: 'plate' }, boxOf).split('\n').length, 3);
+
+  const next = change(start, { hide: ['bolt', '#2'], explode: 2, direction: 'top' });
+  assert.deepEqual([countOf(next, subject(next)), next.amount, next.look.direction[2]], [9, 1, 1]);
+  assert.match(describe(next), /보이는 부품 9\/18개 · 숨긴 것 #2 rod-assembly.*분해 100%/);
+  assert.equal(change(next, { only: 'plate' }).focus.name, 'plate');
+  assert.equal(change(next, { reset: true }).hidden.size, 0);
+  assert.equal(change(next, {}), null);
+  assert.throws(() => change(start, { only: 'bolt' }), /6개/);
+  assert.throws(() => change(start, { hide: ['없는 것'] }), /없어요/);
+  assert.throws(() => change(start, { hide: ['#1'] }), /모두 숨기면/);
+  assert.equal(start.hidden.size, 0);
 });
 
 test('반대쪽으로 시점을 옮겨도 모델을 뚫지 않고 가까운 쪽으로 돈다', () => {

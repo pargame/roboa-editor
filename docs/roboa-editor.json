@@ -3952,11 +3952,12 @@
           {
             "id": "ai-tool",
             "title": "도구",
-            "sub": "화면·문서·사진을 다루는 명령",
+            "sub": "화면·문서·사진·3D 모델을 다루는 명령",
             "source": [
               "src/RoboaEditor.App/Automation/AutomationTools.cs",
               "src/RoboaEditor.App/Automation/DocumentTools.cs",
-              "src/RoboaEditor.App/Automation/PhotoTools.cs"
+              "src/RoboaEditor.App/Automation/PhotoTools.cs",
+              "src/RoboaEditor.App/Automation/ModelTools.cs"
             ],
             "children": [
               {
@@ -4184,20 +4185,67 @@
                     "jpg, png, bmp, tif / 92 (1~100)"
                   ]
                 ]
+              },
+              {
+                "id": "ai-tool-model",
+                "title": "3D 모델",
+                "sub": "부품을 읽고 돌려 본다",
+                "source": [
+                  "src/RoboaEditor.App/Automation/ModelTools.cs",
+                  "src/RoboaEditor.App/ViewerPane.Model.cs",
+                  "web/model-viewer/src/ask.js",
+                  "web/model-viewer/src/main.js"
+                ],
+                "body": [
+                  "열린 STEP 모델을 읽고 보는 2개 도구다. 모델을 고치거나 다른 형식으로 내보내지는 않는다.",
+                  {
+                    "head": [
+                      "도구",
+                      "하는 일"
+                    ],
+                    "rows": [
+                      [
+                        "read_model",
+                        "조립 구조를 번호(#12)·이름·크기·가운데 좌표(mm)로 반환. 사용자가 고른 부품, 숨긴 부품, 분해 정도도 함께 알려 준다. part로 그 안만, find로 이름이 맞는 것만, x·y로 마지막 그림에서 짚은 자리의 부품만 읽는다"
+                      ],
+                      [
+                        "view_model",
+                        "보는 쪽(direction 또는 azimuth·elevation), 숨기기·보이기(hide·show), 하나만 보기(only), 가까이(near), 고르기(select), 분해(explode 0~1), 세우기(upright), 처음으로(reset)를 한 번에 적용하고 그 모습을 JPEG로 반환. 아무것도 주지 않으면 지금 화면 그대로 뜬다"
+                      ]
+                    ]
+                  },
+                  "두 도구는 사람이 단추로 바꾸는 것과 같은 화면 상태(state.js)를 읽고 바꾼다. 그래서 AI가 부품을 숨기거나 짚으면 사용자의 화면도 똑같이 바뀌고, 사용자가 클릭한 부품은 AI가 바로 안다. 시킨 것 가운데 하나라도 틀리면 아무것도 바꾸지 않는다.",
+                  "부품 번호는 목록에 보이는 차례라서 같은 파일이면 늘 같다. 이름이 꼭 같은 것이 있으면 그것을, 없으면 그 글이 든 것을 찾는다. hide·show는 맞는 것을 모두 다루고, only·near·select는 하나만 받으므로 여럿이면 후보를 알려 주며 거절한다. 줄이 많으면 안쪽 층부터 접어서 준다.",
+                  "그림은 움직임을 바로 끝낸 뒤 화면과 같은 구도로 떠서 목록이나 단추 없이 모델만 담는다. 그림을 보낸 뒤 화면이나 시점이 바뀌었으면 x·y로 짚는 것은 거절하고 다시 보게 한다."
+                ],
+                "facts": [
+                  [
+                    "크기의 뜻",
+                    "축에 나란한 테두리 상자(분해하기 전 자리). 구멍 지름이나 살 두께는 알 수 없다"
+                  ],
+                  [
+                    "한 번에 주는 줄 수",
+                    "250줄 (MAX_LINES)"
+                  ],
+                  [
+                    "그림 크기",
+                    "긴 변 기본 1280px, 최대 2048px, JPEG 품질 90"
+                  ]
+                ]
               }
             ],
             "body": [
-              "AI가 앱을 다루는 도구는 모두 17개이며 화면 다루기(11개), 문서와 표(3개), 사진(3개) 세 갈래로 나뉜다. 실제 마우스나 키보드를 빌리지 않고 앱 프로세스 안에서 직접 실행하므로, 창이 가려져 있어도 동작하고 사용자가 다른 창에서 하던 일을 방해하지 않는다.",
-              "MCP 서버는 17개 전부를 내보내고, 앱 안 AI 채팅은 파일 저장 도구 2개(save_document·save_image)를 뺀 15개만 쓴다. 각 갈래의 도구 목록과 내부 동작은 아래 하위 블록에 있다."
+              "AI가 앱을 다루는 도구는 모두 19개이며 화면 다루기(11개), 문서와 표(3개), 사진(3개), 3D 모델(2개) 네 갈래로 나뉜다. 실제 마우스나 키보드를 빌리지 않고 앱 프로세스 안에서 직접 실행하므로, 창이 가려져 있어도 동작하고 사용자가 다른 창에서 하던 일을 방해하지 않는다.",
+              "MCP 서버는 19개 전부를 내보내고, 앱 안 AI 채팅은 파일 저장 도구 2개(save_document·save_image)를 뺀 17개만 쓴다. 각 갈래의 도구 목록과 내부 동작은 아래 하위 블록에 있다."
             ],
             "facts": [
               [
                 "전체 도구 수",
-                "17개 (화면 11, 문서·표 3, 사진 3)"
+                "19개 (화면 11, 문서·표 3, 사진 3, 3D 모델 2)"
               ],
               [
                 "채팅 허용 도구 수",
-                "15개 (save_document·save_image 제외)"
+                "17개 (save_document·save_image 제외)"
               ]
             ],
             "at": [
@@ -4544,13 +4592,15 @@
                   "src/RoboaEditor.App/Automation/WindowCapture.cs",
                   "src/RoboaEditor.App/Automation/PhotoTools.cs",
                   "src/RoboaEditor.App/ViewerPane.Photo.cs",
-                  "src/RoboaEditor.App/Photo/PhotoEditor.cs"
+                  "src/RoboaEditor.App/Photo/PhotoEditor.cs",
+                  "web/model-viewer/src/scene.js"
                 ],
                 "body": [
                   "screenshot은 화면 전체를 찍지 않고 WindowCapture.CaptureProcessWindows로 이 프로세스의 보이는 창을 직접 그린다. 가로·세로 40픽셀 이상인 창(툴팁 제외)을 넓이 내림차순으로 모아 PrintWindow(PW_RENDERFULLCONTENT)를 호출하므로, 다른 창에 가려져 있어도 되고 마우스나 창 순서를 건드리지 않으며 웹 편집기와 동영상도 함께 PNG(base64)로 나온다. 첫 번째 그림이 앱 본 창, 나머지가 열린 메뉴나 대화 상자다.",
                   "view_image와 edit_image는 앱 화면 없이 사진만 JPEG(품질 85, base64 /9j/ 접두어로 MIME 판별)로 돌려준다. 투명한 곳이 있으면 12픽셀 바둑판 위에 얹어 알아볼 수 있게 한다(OnCheckerboard). 큰 사진은 긴 변을 기본 1568픽셀(max_size로 64~2576픽셀 지정) 이하로 줄여 보내고, x·y·width·height로 일부만 볼 때는 작은 부분을 최대 3배까지 키워 보낸다.",
                   "줄이거나 잘라 보낸 그림마다 v1, v2… 이름(PhotoView)을 붙여 배율(Scale), 잘라 본 시작점(X, Y), 원본 크기, 그때의 PhotoEditor.Layout 번호를 탭의 _photoViews에 기억한다. 편집본 탭을 새로 띄울 때도 유효한 view 기록을 이어받는다. edit_image에 view를 넘기면 그 그림의 좌표와 길이를 원본 사진 픽셀로 바꿔 적용한다.",
-                  "crop·rotate·flip·resize처럼 사진의 자리나 크기를 바꾸는 작업(PhotoTools.Moving, PhotoStep.Moves)이 실행되면 PhotoEditor.Layout이 올라간다. 그 뒤 이전 view로 자리를 짚으면 거절하고 다시 보게 하며, 한 번의 edit_image 호출 안에서도 이런 작업 뒤에(resize 제외) 좌표를 쓰는 작업이 이어지면 거절한다. edit_image는 모든 edits를 먼저 검증해 하나라도 틀리면 바꾸지 않으며 실행 취소 한 번으로 되돌아간다. save_image는 경로를 안 주면 원본 옆에 이름-편집 새 파일로 저장하고, overwrite가 true일 때만 원본을 덮어쓴다(붙여 넣은 임시 사진은 덮어쓰기라도 사진 폴더에 새 파일로 저장한다)."
+                  "crop·rotate·flip·resize처럼 사진의 자리나 크기를 바꾸는 작업(PhotoTools.Moving, PhotoStep.Moves)이 실행되면 PhotoEditor.Layout이 올라간다. 그 뒤 이전 view로 자리를 짚으면 거절하고 다시 보게 하며, 한 번의 edit_image 호출 안에서도 이런 작업 뒤에(resize 제외) 좌표를 쓰는 작업이 이어지면 거절한다. edit_image는 모든 edits를 먼저 검증해 하나라도 틀리면 바꾸지 않으며 실행 취소 한 번으로 되돌아간다. save_image는 경로를 안 주면 원본 옆에 이름-편집 새 파일로 저장하고, overwrite가 true일 때만 원본을 덮어쓴다(붙여 넣은 임시 사진은 덮어쓰기라도 사진 폴더에 새 파일로 저장한다).",
+                  "view_model은 3D 보기 페이지(web/model-viewer)가 모델만 직접 그려 JPEG로 돌려준다. 보통 화면보다 크게 뜰 수 있도록 그릴 때만 해상도를 올렸다가 되돌린다."
                 ],
                 "facts": [
                   [

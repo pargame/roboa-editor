@@ -120,6 +120,12 @@ export function createCamera(canvas, { cornersOf, redraw }) {
       untouched = true;
       fly({ azimuth, polar }, time);
     },
+    /** 옮겨 가던 것을 바로 끝낸다. */
+    finish() {
+      settle();
+      if (flight) flight.time = 0;
+      advance(performance.now());
+    },
     zoom(factor) {
       const now = flight?.to ?? here();
       const to = now.distance === undefined ? { ...now, ...fit(cornersOf(subject), now) } : now;

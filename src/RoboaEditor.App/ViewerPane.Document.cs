@@ -24,7 +24,7 @@ public partial class ViewerPane
         throw new EditException(_kind == MediaKind.Document
             ? $"{Path.GetExtension(path)} 문서는 글로 읽거나 고칠 수 없어요. 한글(hwp·hwpx)·Word(docx)·마크다운·텍스트·CSV·엑셀만 돼요. 화면은 screenshot으로 볼 수 있어요"
             : _kind == MediaKind.Image ? "사진은 view_image로 보고 edit_image로 고쳐 주세요"
-            : _kind == MediaKind.Model ? "3D 모델은 읽거나 고칠 수 없어요. 화면은 screenshot으로 볼 수 있어요"
+            : _kind == MediaKind.Model ? "3D 모델은 read_model로 읽고 view_model로 봐 주세요. 고칠 수는 없어요"
             : "동영상은 문서가 아니라서 읽거나 고칠 수 없어요");
     }
 

@@ -182,7 +182,12 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
   const raycaster = new Raycaster();
   function hit(e) {
     const area = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(new Vector2(((e.clientX - area.left) / area.width) * 2 - 1, 1 - ((e.clientY - area.top) / area.height) * 2), eye.camera);
+    return hitAt((e.clientX - area.left) / area.width, (e.clientY - area.top) / area.height);
+  }
+
+  /** 화면의 이 자리(왼쪽 위 0,0부터 오른쪽 아래 1,1까지)에 보이는 부품. */
+  function hitAt(x, y) {
+    raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), eye.camera);
     // 흐린 부품은 지나쳐 안쪽 부품을 고른다.
     const targets = shown.map((i) => parts[i].mesh).filter((mesh) => mesh && solid.has(mesh.material));
     return raycaster.intersectObjects(targets, false)[0]?.object.userData.number ?? null;
@@ -212,8 +217,30 @@ export function createStage(canvas, { onPick, onFocus, onHover }) {
   });
   canvas.addEventListener('dblclick', (e) => onFocus(hit(e)));
 
+  /** 움직이던 것을 바로 끝내고, 지금 화면을 긴 변이 side픽셀인 JPEG로 뜬다. */
+  function picture(side, background) {
+    const { clientWidth, clientHeight } = canvas;
+    if (clientWidth < 2 || clientHeight < 2) throw new Error('창이 접혀 있어서 그림을 뜰 수 없어요');
+    Object.assign(now, goal);
+    arrange();
+    eye.finish();
+    const usual = renderer.getPixelRatio();
+    renderer.setPixelRatio(side / Math.max(clientWidth, clientHeight));
+    draw();
+    const paper = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+    const pen = paper.getContext('2d');
+    pen.fillStyle = background;
+    pen.fillRect(0, 0, paper.width, paper.height);
+    pen.drawImage(canvas, 0, 0);
+    renderer.setPixelRatio(usual);
+    draw();
+    return { data: paper.toDataURL('image/jpeg', 0.9).split(',')[1], width: paper.width, height: paper.height };
+  }
+
   return {
-    open, add, measure, paint,
+    open, add, measure, paint, picture, hitAt,
+    /** 보는 자리가 달라졌는지 견줄 때 쓴다. */
+    viewpoint: () => [canvas.clientWidth, canvas.clientHeight, ...eye.camera.matrixWorld.elements],
     boxOf: (number) => parts[number].box,
     frame: eye.frame,
     zoom: eye.zoom,

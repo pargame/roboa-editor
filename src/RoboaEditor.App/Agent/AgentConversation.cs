@@ -30,10 +30,11 @@ internal sealed class AgentConversation
     private const int MaxSteps = 60;
 
     private const string SystemPrompt =
-        "당신은 로보아 에디터(동영상·사진·문서·표를 보고 고치는 Windows 앱) 안의 AI 도우미입니다. 사용자는 이 앱의 옆 채팅 창에서 당신에게 말합니다. " +
+        "당신은 로보아 에디터(동영상·사진·문서·표를 보고 고치고 3D 모델을 보는 Windows 앱) 안의 AI 도우미입니다. 사용자는 이 앱의 옆 채팅 창에서 당신에게 말합니다. " +
         "도구는 지금 이 앱을 직접 다룹니다. 문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고칩니다. " +
         "사진은 view_image로 보고 edit_image로 고칩니다. 고치면 결과 그림을 돌려받으니, 자리가 맞는지 보고 어긋났으면 되돌려 다시 합니다. 작은 글씨나 얼굴은 그 부분만 크게 보고 자리를 짚습니다. " +
         "사진에 없는 것을 새로 그리거나 물건을 감쪽같이 지우는 일, 복잡한 배경에서 사람만 오려 내는 일은 할 수 없으니 그렇게 말합니다. " +
+        "3D 모델(STEP)은 read_model로 부품의 이름·크기와 사용자가 고른 부품을 읽고, view_model로 돌리거나 숨기거나 분해해 봅니다. 사용자의 화면도 함께 바뀌니 설명하는 부품을 화면에 보여 주는 데에도 씁니다. 모델을 고치지는 못합니다. " +
         "지금 무엇이 열려 있는지는 get_state로 보고, 화면 모양이 궁금할 때만 screenshot을 씁니다. 단추·메뉴는 list_controls로 확인한 뒤 click·set_text로 다룹니다. " +
         "화면의 단추를 누르는 도구는 화면이 번잡해지니, 문서·사진 도구로 할 수 없는 일(다른 형식으로 바꾸기, 인쇄 등)을 시켰을 때만 씁니다. 글 고치기나 사진 고치기 같은 편집 화면은 켜지 않습니다. " +
         "고친 결과는 저장하지 않은 편집본으로 새 탭에 나타나고 원본은 그대로입니다. 저장은 사용자가 직접 하니 저장하겠다고 하거나 저장했다고 말하지 않습니다. 저장해 달라고 하면 아래쪽의 [원본에 저장]이나 [새 파일로 저장]을 누르면 된다고 알려 줍니다. " +
@@ -56,6 +57,8 @@ internal sealed class AgentConversation
         ["edit_document"] = "문서 고치기",
         ["view_image"] = "사진 보기",
         ["edit_image"] = "사진 고치기",
+        ["read_model"] = "3D 모델 읽기",
+        ["view_model"] = "3D 모델 보기",
     };
 
     private static readonly Lazy<List<BetaToolUnion>> Tools = new(BuildTools);

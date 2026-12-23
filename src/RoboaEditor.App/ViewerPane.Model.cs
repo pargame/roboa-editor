@@ -1,5 +1,7 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
+using RoboaEditor.App.Automation;
 
 namespace RoboaEditor.App;
 
@@ -40,7 +42,7 @@ public partial class ViewerPane
             SetKind(MediaKind.Model);
             UpdateWebEditorSurface();
             DescribeModel(path);
-            if (!Automation.AutomationTools.SuppressFocus) web.Focus();
+            if (!AutomationTools.SuppressFocus) web.Focus();
             // 구조가 먼저 뜨고 형상은 읽는 대로 채워진다. 크기는 다 읽은 뒤에 안다.
             _modelSize = await web.FinishAsync();
             if (version == _openVersion) DescribeModel(path);
@@ -51,6 +53,22 @@ public partial class ViewerPane
             if (!_webActive) UpdateWebEditorSurface();
             FailOpen($"3D 모델을 열지 못했어요: {ex.Message}");
         }
+    }
+
+    internal async Task<AutomationResult> ReadModelAsync(JsonElement args) =>
+        AutomationResult.Ok((await AskModelAsync("read", args)).GetString()!);
+
+    internal async Task<AutomationResult> ViewModelAsync(JsonElement args)
+    {
+        var shown = await AskModelAsync("look", args);
+        return new AutomationResult(shown.GetProperty("text").GetString()!, [shown.GetProperty("image").GetString()!]);
+    }
+
+    private Task<JsonElement> AskModelAsync(string method, JsonElement args)
+    {
+        if (_pendingPath is not null || _webLoading) throw new EditException("아직 파일을 여는 중이에요. 잠시 뒤 다시 불러 주세요");
+        if (_kind != MediaKind.Model || !_webActive || _web is not { } web) throw new EditException("보이는 탭이 3D 모델이 아니에요. open_files로 STEP 파일을 먼저 열어 주세요");
+        return web.RequestAsync(method, args).WaitAsync(WebRequestTimeout);
     }
 
     private void DescribeModel(string path) =>

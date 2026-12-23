@@ -1,5 +1,6 @@
 // 3D 모델 보기. 앱(WebEditorView)이 load로 파일 주소를 주면 구조를 먼저 읽어 띄우고, 형상은 읽는 대로 채운다.
 import { forwardKeys, send, serve } from '../../shared/host.js';
+import { change, describe as tell, numberOf, report } from './ask.js';
 import { reachOf, sizeOf, union } from './box.js';
 import { commands, placeCommands } from './commands.js';
 import { createStage } from './scene.js';
@@ -14,6 +15,9 @@ const NOTICE = 0.02;
 const EDGE = 16;
 // 포인터와 부품 이름 사이
 const TIP_GAP = 14;
+// AI에게 보내는 그림의 긴 변(픽셀)
+const PICTURE = 1280;
+const PICTURE_MAX = 2048;
 
 const view = createView();
 // 부품(children 없는 마디)들. 순번은 parts의 leaf와 같다.
@@ -182,6 +186,18 @@ function present(model) {
   $('find').value = '';
   stage.open(model);
   view.change(opened(model));
+  sent = null;
+}
+
+// AI에게 마지막으로 보낸 그림. AI가 짚은 자리를 화면의 자리로 바꾸는 데 쓴다.
+let sent = null;
+const sceneNow = () => ({ told: tell(view.state), viewpoint: stage.viewpoint() });
+// 가만히 있어도 시점을 다시 셈하면 끝자리가 달라지므로 조금은 봐준다.
+const sameScene = (a, b) => a.told === b.told && a.viewpoint.every((v, i) => Math.abs(v - b.viewpoint[i]) <= Math.max(Math.abs(v), 1) * 1e-3);
+async function settled() {
+  if (!view.state) throw new Error('아직 연 모델이 없어요');
+  await finishing;
+  return view.state;
 }
 
 let finishing = null;
@@ -197,6 +213,23 @@ serve({
   async finish() {
     await finishing;
     return { size: sizeText(view.state.model.tree.parts) };
+  },
+  /** 부품을 글로. x·y를 주면 마지막으로 보낸 그림의 그 자리에 있는 부품만 알려 준다. */
+  async read(args) {
+    const state = await settled();
+    if (typeof args.x !== 'number' || typeof args.y !== 'number') return report(state, args, stage.boxOf);
+    if (!sent || !sameScene(sent.scene, sceneNow())) throw new Error('그림을 보낸 뒤로 화면이 바뀌었어요. view_model로 다시 보고 짚어 주세요');
+    const number = stage.hitAt(args.x / sent.width, args.y / sent.height);
+    return number === null ? '그 자리에는 부품이 없어요' : report(state, { part: numberOf(state.model.tree, leafOf(number)) }, stage.boxOf);
+  },
+  /** 시킨 대로 화면을 바꾸고 그 모습을 그림으로. 시킨 것이 없으면 지금 보는 그대로 뜬다. */
+  async look(args) {
+    const patch = change(await settled(), args);
+    if (patch) view.change(patch);
+    const side = Math.min(Math.max(args.max_size ?? PICTURE, 256), PICTURE_MAX);
+    const { data, width, height } = stage.picture(side, getComputedStyle(document.documentElement).getPropertyValue('--app-stage').trim());
+    sent = { scene: sceneNow(), width, height };
+    return { text: `${tell(view.state)}\n그림 ${width}×${height}`, image: data };
   },
 });
 send({ kind: 'ready' });

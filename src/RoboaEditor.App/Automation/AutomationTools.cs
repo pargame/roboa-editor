@@ -110,6 +110,7 @@ internal static class AutomationTools
             }, "action"),
         .. DocumentTools.Definitions(),
         .. PhotoTools.Definitions(),
+        .. ModelTools.Definitions(),
     ];
 
     internal static JsonObject Tool(string name, string description, JsonObject properties, params string[] required)
@@ -152,6 +153,9 @@ internal static class AutomationTools
                     DocumentWait),
                 _ when PhotoTools.Handles(tool) => AwaitOnUI(
                     () => ActiveWindow() is { } window ? PhotoTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
+                    DocumentWait),
+                _ when ModelTools.Handles(tool) => AwaitOnUI(
+                    () => ActiveWindow() is { } window ? ModelTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
                     DocumentWait),
                 "tab" => Tab(String(args, "action"), args.TryGetProperty("index", out var i) && i.TryGetInt32(out var n) ? n : null),
                 _ => AutomationResult.Fail($"모르는 도구예요: {tool}"),
