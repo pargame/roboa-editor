@@ -112,6 +112,20 @@ test('담은 부품이 적어도 가장 큰 함체면 막힌 쪽을 뚫지 않�
   assert.ok(moves[1][1] > 18 && moves[1][1] < moves[2][1] && moves[2][1] < moves[3][1]);
 });
 
+test('함체를 둘러싼 나사들이나 더 큰 받침대가 있어도 함체의 열린 쪽으로 꺼낸다', () => {
+  // 앞(y가 작은 쪽)이 열린 함체, 속의 기판 셋, 앞판, 앞판까지 물리는 네 귀퉁이 나사(한 부품), 아래의 큰 받침대
+  const parts = bodies([[0, 0, 0, 100, 40, 100], [50, 26, 50]], [[10, 25, 10, 90, 27, 90]], [[20, 20, 20, 80, 24, 80]], [[30, 15, 30, 70, 18, 70]], [[0, -6, 0, 100, 0, 100]], [[-200, -200, -900, 300, 240, -880]]);
+  for (const [x, z] of [[1, 1], [93, 1], [1, 93], [93, 93]]) parts.push({ leaf: 6, box: [x, -7, z, x + 6, 39, z + 6] });
+  const moves = explosion(parts);
+  assert.deepEqual(moves[0], [0, 0, 0]);
+  assert.ok(moves.slice(1, 5).every(([x, y, z]) => x === 0 && y < 0 && z === 0));
+  assert.ok(moves[5][2] < 0 && moves[5][1] === 0);
+  // 뒤에 멀리 있는 벽과 벽의 고정판은 뒤로 가고, 속의 부품은 벽이 없을 때만큼 벌어진다
+  const walled = explosion([...parts, ...[[-100, 200, -100, 200, 220, 200], [30, 190, -60, 70, 200, -20]].map((box, i) => ({ leaf: 7 + i, box }))]);
+  assert.deepEqual(walled.slice(0, parts.length), moves);
+  assert.ok(walled.slice(-2).every(([x, y, z]) => x === 0 && y > 0 && z === 0));
+});
+
 test('담은 것이 없으면 가장 큰 부품에서 쌓인 방향으로 벌리고 나란한 부품은 나란히 남는다', () => {
   const moves = explosion(bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 4, 20, 20, 8]], [[50, 50, 4, 60, 60, 8]], [[50, 50, -9, 60, 60, 0]]));
   assert.deepEqual(moves[0], [0, 0, 0]);

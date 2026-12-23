@@ -14,7 +14,7 @@ export function explosion(parts) {
   parts.forEach((part) => (bodies[part.leaf] ??= []).push(part));
   const pieces = bodies.map((all) => {
     const box = union(all.map((p) => p.box));
-    return { box, center: all.length === 1 && all[0].center ? all[0].center : centerOf(box), move: [0, 0, 0] };
+    return { box, center: all.length === 1 && all[0].center ? all[0].center : centerOf(box), single: all.length === 1, move: [0, 0, 0] };
   });
   if (pieces.length > 1) spread(pieces);
   return parts.map((part) => pieces[part.leaf].move);
@@ -23,13 +23,13 @@ export function explosion(parts) {
 function spread(pieces) {
   const { base, axis, origin, exit } = reference(pieces);
   const reach = reachOf(base.box);
-  // 축을 따라 가는 것끼리, 옆으로는 같은 면으로 빠지는 것끼리 거리를 견준다.
+  // 축을 따라 가는 것끼리, 옆으로는 같은 면으로 빠지는 것끼리 거리를 견준다. 함체 뒤의 벽이나 기둥은 멀어서, 속의 부품과 견주면 속이 벌어지지 않는다.
   const ways = new Map();
   for (const piece of pieces) {
     if (piece === base) continue;
     const side = sideOf(piece, base, axis);
     const [k, distance] = side ?? [axis, piece.center[axis] - origin];
-    const key = side ? `${k}${Math.sign(distance)}` : 'axis';
+    const key = side ? `${k}${Math.sign(distance)}` : exit !== 0 && distance * exit < 0 ? 'behind' : 'axis';
     if (!ways.has(key)) ways.set(key, []);
     ways.get(key).push({ piece, k, distance, side });
   }
@@ -46,7 +46,8 @@ function spread(pieces) {
 /** 기준 부품과 벌릴 축, 기준점. 다른 부품을 가장 많이 담은 부품(함체 등)이면 막힌 쪽 끝을 기준점으로 삼아 열린 쪽으로 꺼낸다. exit는 속의 부품이 그 부품을 빠져나올 거리다. */
 function reference(pieces) {
   const inside = (box, p) => AXES.every((k) => p[k] > box[k] && p[k] < box[k + 3]);
-  const held = pieces.map(({ box }) => pieces.filter((other) => other.box !== box && inside(box, centerOf(other.box))).length);
+  // 네 귀퉁이 나사처럼 흩어진 덩어리들의 상자는 비어 있으므로 담은 것으로 치지 않는다.
+  const held = pieces.map(({ box, single }) => !single ? 0 : pieces.filter((other) => other.box !== box && inside(box, centerOf(other.box))).length);
   const most = Math.max(...held);
   const biggest = pieces.reduce((a, b) => (reachOf(b.box) > reachOf(a.box) ? b : a));
   const base = pieces[held.indexOf(most)];
@@ -69,6 +70,7 @@ function reference(pieces) {
 /** 기준 부품의 옆면 하나로만 튀어나온 부품(안테나, 거치대 등)이 빠질 축과, 그 면에서 떨어진 거리. 없으면 null. */
 function sideOf({ box }, base, axis) {
   const middle = centerOf(box);
+  const gap = (k) => Math.max(box[k] - base.box[k + 3], base.box[k] - box[k + 3], 0);
   let best = null;
   for (const k of AXES) {
     const below = box[k] < base.box[k], above = box[k + 3] > base.box[k + 3];
@@ -76,6 +78,8 @@ function sideOf({ box }, base, axis) {
     const distance = above ? middle[k] - base.box[k + 3] : base.box[k] - middle[k];
     if (!best || distance > best.distance) best = { k, distance, sign: above ? 1 : -1 };
   }
+  // 축을 따라 더 멀리 떨어져 있으면 앞이나 뒤에 놓인 것이다.
+  if (best && gap(axis) > gap(best.k)) return null;
   // 벽에 걸친 부품은 가운데가 안쪽에 있어도 바깥으로 뺀다.
   return best && [best.k, best.sign * Math.max(best.distance, 1e-3)];
 }
