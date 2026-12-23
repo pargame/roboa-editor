@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace RoboaEditor.App;
 
 /// <summary>
-/// 앱 실행 파일의 바탕화면 아이콘 자리를 지킨다. 업데이트나 알파 덮어쓰기로 실행 파일이 통째로 바뀌면 탐색기는 처음 보는 파일로 여겨
+/// 앱 실행 파일의 바탕화면 아이콘 자리를 지킨다. 업데이트로 실행 파일이 통째로 바뀌면 탐색기는 처음 보는 파일로 여겨
 /// 아이콘을 정렬된 빈자리로 옮긴다. 그래서 끝날 때 자리를 기억해 두고, 실행 파일이 바뀐 뒤 처음 켤 때 그 자리로 되돌린다.
 /// 탐색기의 바탕화면 보기(IFolderView)에 묻고 시키므로, 탐색기가 없거나 아이콘 자동 정렬을 켜 두었으면 아무것도 하지 않는다.
 /// </summary>
@@ -26,7 +26,8 @@ internal static class DesktopIcon
     private static readonly string Exe = Environment.ProcessPath!;
     // 이 프로세스가 켜질 때 실행 파일을 쓴 시각. 다르면 그사이 실행 파일이 바뀐 것이다.
     private static DateTime _startedFrom;
-    private static bool _watching;
+    // 바뀐 실행 파일을 탐색기가 알아채기를 다 기다렸는지. 그 전의 자리는 곧 옮겨질 수 있어 기억하지 않는다.
+    private static volatile bool _settled;
 
     private sealed record Spot(int X, int Y, DateTime Written);
 
@@ -34,21 +35,29 @@ internal static class DesktopIcon
     public static void RestoreInBackground()
     {
         _startedFrom = File.GetLastWriteTimeUtc(Exe);
-        _watching = true;
         var thread = new Thread(() =>
         {
             var saved = Load();
+            var changed = saved is not null && saved.Written != _startedFrom;
+            (int X, int Y)? last = null;
             for (var waited = TimeSpan.Zero; waited < AppearWait; waited += AppearPoll)
             {
-                if (Find(Exe) is { } at)
+                last = Find(Exe) ?? last;
+                if (last is { } at)
                 {
-                    if (saved is not null && saved.Written != _startedFrom && at != (saved.X, saved.Y) && Move(Exe, (saved.X, saved.Y)))
-                        at = (saved.X, saved.Y);
-                    Save(new Spot(at.X, at.Y, _startedFrom));
-                    return;
+                    if (!changed) break;
+                    // 아직 제자리면 탐색기가 바뀐 것을 모르는 것일 수 있어 더 지켜본다.
+                    if (at != (saved!.X, saved.Y))
+                    {
+                        if (Move(Exe, (saved.X, saved.Y))) last = (saved.X, saved.Y);
+                        break;
+                    }
                 }
                 Thread.Sleep(AppearPoll);
             }
+            if (last is not { } spot) return;
+            Save(new Spot(spot.X, spot.Y, _startedFrom));
+            _settled = true;
         }) { IsBackground = true, Name = "DesktopIcon" };
         // 셸 개체는 STA에서 부른다.
         thread.SetApartmentState(ApartmentState.STA);
@@ -61,7 +70,7 @@ internal static class DesktopIcon
     /// </summary>
     public static void Remember()
     {
-        if (!_watching) return;
+        if (!_settled) return;
         try
         {
             if (File.GetLastWriteTimeUtc(Exe) == _startedFrom && Find(Exe) is { } at) Save(new Spot(at.X, at.Y, _startedFrom));
