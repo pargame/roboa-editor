@@ -16,7 +16,7 @@ namespace RoboaEditor.App;
 /// </summary>
 internal static class Updater
 {
-    // 켤 때 새 버전을 확인하는 데 기다리는 시간. 인터넷이 느리거나 끊겨도 앱은 이만큼만 늦게 열린다.
+    // 새 버전을 확인하는 데 기다리는 시간. 길면 앱을 한창 쓰는 중에 업데이트가 시작된다.
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
 
     private static string AppName => AppInfo.Name;
@@ -92,13 +92,18 @@ internal static class Updater
         }
     }
 
+    /// <summary>새 버전을 받는 중이거나 받아서 곧 끝날 앱인지. 켤 때의 확인과 메뉴의 확인이 겹쳐 두 번 받지 않게 한다.</summary>
+    public static bool IsInstalling { get; private set; }
+
     /// <summary>
     /// 새 버전을 받아서 바꿔 끼울 준비를 한다. true면 앱을 바로 끝내야 하고, 끝난 뒤 새 버전이 openPaths를 탭으로 열며 다시 켜진다.
+    /// 받는 동안에도 다른 프로세스가 파일을 넘길 수 있어 openPaths는 다 받은 뒤에 묻는다.
     /// 받지 못했으면 false이고 앱은 지금 버전으로 계속 쓴다.
     /// </summary>
-    public static async Task<bool> InstallAsync(Release release, IReadOnlyList<string> openPaths, NativeMethods.ScreenPoint at)
+    public static async Task<bool> InstallAsync(Release release, Func<IReadOnlyList<string>> openPaths, NativeMethods.ScreenPoint at)
     {
         UpdateWindow? window = null;
+        IsInstalling = true;
         try
         {
             window = new UpdateWindow(release.Version, at);
@@ -111,11 +116,12 @@ internal static class Updater
             await DownloadAsync(http, release, download, window.SetProgress);
 
             window.SetPreparing();
-            StartHelper(download, folder, openPaths, at);
+            StartHelper(download, folder, openPaths(), at);
             return true;
         }
         catch (Exception ex)
         {
+            IsInstalling = false;
             LogError(ex);
             window?.Close();
             return false;

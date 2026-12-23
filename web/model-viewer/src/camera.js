@@ -132,15 +132,20 @@ export function createCamera(canvas, { cornersOf, redraw }) {
       untouched = false;
       fly({ ...to, distance: to.distance / factor }, flight?.time ?? ZOOM);
     },
-    /** 부품이 움직이는 동안(move) 보던 것이 같은 크기로 보이게 따라간다. */
+    /** 부품이 움직이는 동안(move) 보던 것이 화면을 같은 만큼 채우게 따라간다. 꽉 차 있었으면 끝까지 벌려도 밖으로 나가지 않는다. */
     follow(move) {
       if (flight || subject.length === 0) return move();
-      const before = middle(cornersOf(subject));
-      move();
-      const after = middle(cornersOf(subject));
       const offset = camera.position.clone().sub(controls.target);
-      controls.target.add(after.center.sub(before.center));
-      camera.position.copy(controls.target).addScaledVector(offset, before.reach > 0 ? after.reach / before.reach : 1);
+      const heading = headingOf(offset.toArray());
+      const filled = () => {
+        const corners = cornersOf(subject), { offset: aside, distance } = fit(corners, heading);
+        return { target: middle(corners).center.add(new Vector3(...aside)), distance };
+      };
+      const before = filled();
+      move();
+      const after = filled();
+      controls.target.add(after.target.sub(before.target));
+      camera.position.copy(controls.target).addScaledVector(offset, before.distance > 0 ? after.distance / before.distance : 1);
     },
     resize(width, height, head, foot) {
       covered = Math.min((head + foot) / height, 0.5);

@@ -22,10 +22,19 @@ public sealed class PluginHost : IDisposable
     public IEnumerable<IVideoEncoder> VideoEncoders => _plugins.OfType<IVideoEncoder>();
     public IEnumerable<ITableFormat> TableFormats => _plugins.OfType<ITableFormat>();
 
-    public static PluginHost Load(string pluginsDirectory)
+    /// <summary>폴더에서 찾은 플러그인 종류들. 아직 만들지는 않았다.</summary>
+    public sealed record Found(IReadOnlyList<Type> Types, IReadOnlyList<string> Failures);
+
+    public static PluginHost Load(string pluginsDirectory) => Create(Find(pluginsDirectory));
+
+    /// <summary>
+    /// 플러그인 DLL을 읽는다. 앱을 새로 받았거나 백신의 검사 기록이 지워진 뒤에는 DLL마다 검사를 기다리느라 몇 초씩 걸리므로, 화면을 막지 않게 다른 스레드에서 부른다.
+    /// </summary>
+    public static Found Find(string pluginsDirectory)
     {
-        var host = new PluginHost();
-        if (!Directory.Exists(pluginsDirectory)) return host;
+        var types = new List<Type>();
+        var failures = new List<string>();
+        if (!Directory.Exists(pluginsDirectory)) return new Found(types, failures);
 
         foreach (var dir in Directory.EnumerateDirectories(pluginsDirectory))
         {
@@ -33,20 +42,38 @@ public sealed class PluginHost : IDisposable
             var main = Path.Combine(dir, folder + ".dll");
             if (!File.Exists(main))
             {
-                host._failures.Add($"{folder}: {folder}.dll이 없어요");
+                failures.Add($"{folder}: {folder}.dll이 없어요");
                 continue;
             }
             try
             {
                 var assembly = new PluginLoadContext(main).LoadFromAssemblyPath(main);
-                var types = assembly.GetExportedTypes().Where(t =>
+                types.AddRange(assembly.GetExportedTypes().Where(t =>
                     typeof(IPlugin).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false } &&
-                    t.GetConstructor(Type.EmptyTypes) is not null);
-                foreach (var type in types) host._plugins.Add((IPlugin)Activator.CreateInstance(type)!);
+                    t.GetConstructor(Type.EmptyTypes) is not null));
             }
             catch (Exception ex)
             {
-                host._failures.Add($"{folder}: {ex.Message}");
+                failures.Add($"{folder}: {ex.Message}");
+            }
+        }
+        return new Found(types, failures);
+    }
+
+    /// <summary>찾은 플러그인을 만든다. 화면 요소를 가진 플러그인이 있으므로 UI 스레드에서 부른다.</summary>
+    public static PluginHost Create(Found found)
+    {
+        var host = new PluginHost();
+        host._failures.AddRange(found.Failures);
+        foreach (var type in found.Types)
+        {
+            try
+            {
+                host._plugins.Add((IPlugin)Activator.CreateInstance(type)!);
+            }
+            catch (Exception ex)
+            {
+                host._failures.Add($"{type.Assembly.GetName().Name}: {ex.Message}");
             }
         }
         return host;

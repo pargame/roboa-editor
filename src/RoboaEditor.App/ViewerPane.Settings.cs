@@ -134,10 +134,10 @@ public partial class ViewerPane
     private async Task InstallUpdateAsync(Updater.Release release, string? reopen, Action retry)
     {
         // 다른 탭과 다른 창에 고친 내용이 있어도 함께 닫히므로 모두 묻는다.
-        if (!MainWindow.ConfirmCloseAll(retry)) return;
+        if (Updater.IsInstalling || !MainWindow.ConfirmCloseAll(retry)) return;
         // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
         MainWindow.SetAllEnabled(false);
-        if (await Updater.InstallAsync(release, MainWindow.FilesToReopen(reopen),
+        if (await Updater.InstallAsync(release, () => MainWindow.FilesToReopen(reopen),
                 NativeMethods.MonitorPointOf(new System.Windows.Interop.WindowInteropHelper(Host).Handle)))
         {
             MainWindow.ClosingForUpdate = true;

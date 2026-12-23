@@ -8,8 +8,7 @@ namespace RoboaEditor.App;
 
 public partial class App : Application
 {
-    private static readonly TimeSpan CheckNoticeDelay = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan CheckOnOpenInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan BackgroundClaimTimeout = TimeSpan.FromSeconds(5);
     // 업데이트하고 새 버전을 켤 때 앱을 연 모니터를 넘기는 환경 변수(값은 그 모니터의 한 점 "x,y").
     internal const string OpenAtVariable = "ROBOA_EDITOR_OPEN_AT";
@@ -17,13 +16,12 @@ public partial class App : Application
     /// <summary>앱을 연 모니터를 가리키는 점.</summary>
     internal static NativeMethods.ScreenPoint LaunchPoint { get; private set; }
 
-    private bool _checkingOnOpen;
-    private DateTime _lastCheckedOnOpen = DateTime.UtcNow;
+    private bool _checking;
+    private DateTime _lastChecked;
 
     private SingleInstance? _instance;
     private PluginHost? _plugins;
-    // 창이 뜨기 전에 열어 달라고 받은 파일: 이 앱을 켤 때 받은 것과, 업데이트를 확인하고 받는 동안 다른 프로세스가 넘긴 것.
-    // 창이 뜨면 열고 null이 된다. 업데이트하게 되면 새 버전이 대신 연다.
+    // 플러그인을 읽는 동안 다른 프로세스가 열어 달라고 넘긴 파일. 다 읽으면 열고 null이 된다.
     private List<string>? _waiting = [];
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -37,7 +35,7 @@ public partial class App : Application
         switch (e.Args.FirstOrDefault())
         {
             case "--register":
-                FileAssociations.Register(LoadPlugins());
+                FileAssociations.Register(PluginHost.Load(PluginsFolder));
                 Shutdown();
                 return;
             case "--mcp":
@@ -75,36 +73,29 @@ public partial class App : Application
         AppInfo.MoveLegacyData();
         LaunchPoint = handedOver ?? NativeMethods.ScreenPoint.Parse(Settings.Current.WindowMonitor) ?? inFront;
         Themes.EnsureApplied();
-        var open = _waiting!;
-        open.AddRange(paths);
-        // 새 버전은 창을 띄우기 전에 확인한다. 확인은 네트워크를 기다리는 일이라, 그동안 플러그인을 읽고 창까지 만들어 둔다.
-        // 업데이트하게 되면 만들어 둔 창은 띄우지 않고 끝낸다.
-        // 안내 창만 떠 있다가 닫혀도 앱이 끝나지 않게, 창을 띄울 때까지는 직접 끝낼 때만 끝나게 한다.
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        // AI 연동으로 켠 앱은 업데이트 안내 창으로 사람을 방해하지 않도록 켤 때 확인하지 않는다.
-        var update = Settings.Current.AutoUpdate && Updater.IsSupported && !background
-            ? Updater.CheckAsync() : null;
-        _plugins = LoadPlugins();
-        // 한글·Word 편집기 엔진은 띄우는 데 오래 걸리므로 창을 만드는 동안 함께 띄운다.
-        WebEditorView.Prewarm();
         // 보이지 않는 데스크톱에서는 그래픽 카드로 그린 화면이 창에 올라오지 않아 창 그림이 비어 나오므로, 소프트웨어로 그린다.
         if (background) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-        var window = new MainWindow(_plugins, open)
+        // 파일을 두 번 누르면 창부터 떠야 한다. 오래 걸릴 수 있는 일(플러그인 읽기, 새 버전 확인, 파일 읽기)은 창을 띄우는 것을 막지 않는다.
+        var finding = Task.Run(() => PluginHost.Find(PluginsFolder));
+        var window = new MainWindow(paths)
         {
             OpenedAt = LaunchPoint,
         };
-        var opened = open.Count;
-        if (update is not null && await UpdateBeforeStartAsync(update, open))
-        {
-            Shutdown();
-            return;
-        }
-        ShutdownMode = ShutdownMode.OnLastWindowClose;
-        // 창을 만든 뒤에 다른 프로세스가 넘긴 파일은 창을 띄우고 나서 연다.
-        var late = open.Skip(opened).ToList();
-        _waiting = null;
+        // 평소에는 창을 만드는 사이에 다 읽는다. 아직이면 여는 중인 창을 먼저 띄운다.
+        if (!finding.IsCompleted) window.ShowOpening();
+        var found = await finding;
+        // 기다리는 사이에 창을 닫았으면 앱도 끝나는 중이다.
+        if (Windows.Count == 0) return;
+        // 한글·Word 편집기 엔진은 띄우는 데 오래 걸리므로 탭을 만드는 동안 함께 띄운다.
+        WebEditorView.Prewarm();
+        _plugins = PluginHost.Create(found);
+        window.Start(_plugins);
         window.Show();
+        var late = _waiting!;
+        _waiting = null;
         if (late.Count > 0) window.OpenFiles(late);
+        // AI 연동으로 켠 앱은 업데이트 안내 창으로 사람을 방해하지 않도록 확인하지 않는다.
+        if (!background) _ = UpdateAsync();
         // AI 연동은 하나만 켜 둔 앱이 맡는다. 따로 켜진 앱까지 받으면 요청이 어느 앱으로 갈지 알 수 없다.
         if (_instance is not null) Automation.AutomationServer.Start();
         RegisterQuietly(_plugins);
@@ -113,67 +104,46 @@ public partial class App : Application
         if (Updater.IsBundled) DesktopIcon.RestoreInBackground();
     }
 
-    /// <summary>
-    /// 새 버전이 있으면 안내 창만 띄운 채 받아서 바꿔 끼울 준비를 한다. true면 앱을 끝내야 하고, 새 버전이 openPaths를 열며 켜진다.
-    /// 새 버전이 없거나 확인하지 못했거나 받지 못했으면 false이고 지금 버전으로 연다.
-    /// </summary>
-    private static async Task<bool> UpdateBeforeStartAsync(Task<(Updater.Check Result, Updater.Release? Release)> checking, IReadOnlyList<string> openPaths)
-    {
-        // 확인이 금방 끝나지 않으면 켜지는 중임을 알 수 있게 작은 안내를 띄운다.
-        UpdateWindow? notice = null;
-        if (await Task.WhenAny(checking, Task.Delay(CheckNoticeDelay)) != checking)
-        {
-            notice = UpdateWindow.Checking(LaunchPoint);
-            notice.Show();
-        }
-        var (_, release) = await checking;
-        notice?.Close();
-        return release is not null && await Updater.InstallAsync(release, openPaths, LaunchPoint);
-    }
-
-    private async void OpenFromOtherProcess(IReadOnlyList<string> paths)
+    private void OpenFromOtherProcess(IReadOnlyList<string> paths)
     {
         if (_waiting is not null)
         {
             _waiting.AddRange(paths);
             return;
         }
-        if (await UpdateOnOpenAsync(paths)) return;
         RoboaEditor.App.MainWindow.OpenExternal(paths);
+        if (paths.Count > 0) _ = UpdateAsync();
     }
 
     /// <summary>
-    /// 켜 둔 앱으로 파일을 열 때(탐색기에서 두 번 누르기 등)도 새 버전이 있으면 열기 전에 업데이트한다. 열어 둔 탭과 새로 연 파일은
-    /// 새 버전이 모두 다시 연다. 저장하지 않은 내용이 있으면 닫을 수 없으므로 이번에는 건너뛴다. 업데이트했으면 true.
+    /// 켤 때와 켜 둔 앱으로 파일을 열 때(탐색기에서 두 번 누르기 등) 뒤에서 새 버전을 확인하고, 있으면 업데이트한다. 열어 둔 탭은 새 버전이 모두 다시 연다.
+    /// 저장하지 않은 내용이 있으면 닫을 수 없으므로 이번에는 건너뛴다.
     /// </summary>
-    private async Task<bool> UpdateOnOpenAsync(IReadOnlyList<string> paths)
+    private async Task UpdateAsync()
     {
-        if (paths.Count == 0 || _checkingOnOpen || !Settings.Current.AutoUpdate || !Updater.IsSupported) return false;
-        // 자주 여는 동안 매번 묻지 않도록, 새 버전이 없다고 확인한 뒤 얼마 동안은 다시 확인하지 않는다.
-        if (DateTime.UtcNow - _lastCheckedOnOpen < CheckOnOpenInterval) return false;
-        if (RoboaEditor.App.MainWindow.HasUnsavedChanges) return false;
-        _checkingOnOpen = true;
+        if (_checking || !Settings.Current.AutoUpdate || !Updater.IsSupported) return;
+        // 자주 여는 동안 매번 묻지 않도록, 확인한 뒤 얼마 동안은 다시 확인하지 않는다.
+        if (DateTime.UtcNow - _lastChecked < CheckInterval) return;
+        if (RoboaEditor.App.MainWindow.HasUnsavedChanges) return;
+        _checking = true;
         try
         {
-            var (_, release) = await Updater.CheckAsync();
-            _lastCheckedOnOpen = DateTime.UtcNow;
-            if (release is null || RoboaEditor.App.MainWindow.HasUnsavedChanges) return false;
-            var reopen = RoboaEditor.App.MainWindow.FilesToReopen()
-                .Where(file => !paths.Contains(file, StringComparer.OrdinalIgnoreCase)).Concat(paths).ToList();
+            var (_, release) = await Task.Run(Updater.CheckAsync);
+            _lastChecked = DateTime.UtcNow;
+            if (release is null || Updater.IsInstalling || Windows.Count == 0 || RoboaEditor.App.MainWindow.HasUnsavedChanges) return;
             RoboaEditor.App.MainWindow.SetAllEnabled(false);
             // 새 버전은 지금 앱 창이 있는 모니터에 연다. 닫을 때 기억하는 모니터와 같다.
-            if (await Updater.InstallAsync(release, reopen, RoboaEditor.App.MainWindow.MonitorPoint()))
+            if (await Updater.InstallAsync(release, () => RoboaEditor.App.MainWindow.FilesToReopen(), RoboaEditor.App.MainWindow.MonitorPoint()))
             {
                 RoboaEditor.App.MainWindow.ClosingForUpdate = true;
                 Shutdown();
-                return true;
+                return;
             }
             RoboaEditor.App.MainWindow.SetAllEnabled(true);
-            return false;
         }
         finally
         {
-            _checkingOnOpen = false;
+            _checking = false;
         }
     }
 
@@ -229,7 +199,7 @@ public partial class App : Application
         });
     }
 
-    private static PluginHost LoadPlugins() => PluginHost.Load(Path.Combine(AppContext.BaseDirectory, "plugins"));
+    private static string PluginsFolder => Path.Combine(AppContext.BaseDirectory, "plugins");
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {

@@ -1,9 +1,10 @@
-// 분해할 때 부품마다 옮겨 갈 거리. 기준 부품은 제자리에 두고, 나머지는 기준점에서 떨어진 거리에 비례해 벌린다.
+// 분해할 때 부품마다 옮겨 갈 거리. 기준 부품은 제자리에 두고, 나머지는 기준점에서 떨어진 거리에 비례해 벌리되, 앞뒤로 겹쳐 있던 부품 사이는 적어도 GAP만큼 떨어지게 한다.
 import { centerOf, reachOf, shift, sizeOf, union } from './box.js';
 
 // 가장 먼 부품과 기준점 사이를 더 벌릴 거리(기준 부품의 크기에 대한 비율)
-const SPREAD = 0.95;
-const SIDE_SPREAD = 0.45;
+const SPREAD = 2.4;
+const SIDE_SPREAD = 1.2;
+const GAP = 0.12;
 // 옆으로 빠지는 부품은 가까이 있어도 이만큼은 간다(가장 먼 부품에 대한 비율).
 const SIDE_LEAST = 0.4;
 const AXES = [0, 1, 2];
@@ -39,6 +40,24 @@ function spread(pieces) {
     for (const { piece, k, distance, side } of way) {
       const ratio = distance / farthest;
       piece.move[k] = side ? reach * SIDE_SPREAD * (Math.sign(distance) * SIDE_LEAST + ratio * (1 - SIDE_LEAST)) : reach * SPREAD * ratio + (distance * exit > 0 ? exit : 0);
+    }
+    separate(way, base, exit, reach * GAP);
+  }
+}
+
+/** 같은 쪽으로 가는 부품들을 기준점에서 가까운 것부터 보며, 앞서 놓은 부품과 앞뒤로 겹치면 gap만큼 떨어질 때까지 더 보낸다. 나란한 부품은 나란히 둔다. */
+function separate(way, base, exit, gap) {
+  for (const sign of [1, -1]) {
+    // 열린 쪽으로 꺼내는 부품은 이미 기준 부품을 빠져나왔다.
+    const layers = !way[0].side && exit * sign > 0 ? [] : [{ box: base.box, end: sign > 0 ? base.box[way[0].k + 3] : -base.box[way[0].k] }];
+    const going = way.filter(({ distance }) => distance * sign > 0).sort((a, b) => Math.abs(a.distance) - Math.abs(b.distance));
+    for (const { piece: { box, move }, k } of going) {
+      const across = AXES.filter((other) => other !== k);
+      const low = sign > 0 ? box[k] : -box[k + 3], high = sign > 0 ? box[k + 3] : -box[k];
+      let by = move[k] * sign;
+      for (const layer of layers) if (across.every((a) => box[a] < layer.box[a + 3] && layer.box[a] < box[a + 3])) by = Math.max(by, layer.end + gap - low);
+      move[k] = by * sign;
+      layers.push({ box, end: high + by });
     }
   }
 }

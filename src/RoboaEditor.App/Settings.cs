@@ -23,6 +23,9 @@ internal sealed class Settings
     /// <summary>마지막으로 닫은 창이 있던 모니터를 가리키는 점("x,y", 물리 픽셀). 다음에 켤 때 이 모니터에 띄운다. 없으면 null.</summary>
     public string? WindowMonitor { get; set; }
 
+    /// <summary>확장자마다 마지막으로 연 창의 모양. 플러그인을 다 읽기 전에 창을 띄울 때 쓴다.</summary>
+    public Dictionary<string, string> WindowShapes { get; set; } = [];
+
     /// <summary>구간 잘라 저장에서 마지막으로 고른 형식("gif" 또는 "mp4"), GIF의 초당 프레임과 가로 크기(0이면 원본).</summary>
     public string ClipFormat { get; set; } = "gif";
     public int ClipFps { get; set; } = 15;

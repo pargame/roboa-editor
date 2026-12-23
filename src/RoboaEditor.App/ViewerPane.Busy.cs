@@ -104,18 +104,8 @@ public partial class ViewerPane
 
     private void ShowOpenCard(string? name)
     {
-        var show = name is not null;
-        if (show) OpenName.Text = name;
-        if (show == (OpenCard.Visibility == Visibility.Visible)) return;
-        OpenCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show)
-        {
-            Motion.Stop(OpenRingA, OpenRingAScale, OpenRingB, OpenRingBScale, OpenGlow);
-            return;
-        }
-        Motion.Ripple(OpenRingA, OpenRingAScale, TimeSpan.Zero);
-        Motion.Ripple(OpenRingB, OpenRingBScale, TimeSpan.FromSeconds(0.9));
-        Motion.Sweep(OpenGlow, -80, 200);
+        if (name is not null) OpenCard.FileName = name;
+        OpenCard.Visibility = name is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnBusyTimerTick(object? sender, EventArgs e) => UpdateBusy();

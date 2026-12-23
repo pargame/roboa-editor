@@ -29,7 +29,10 @@ public partial class MainWindow : Window
 
     private sealed record Tab(ViewerPane Pane, Border Header, TextBlock Name);
 
-    private readonly PluginHost _plugins;
+    // 플러그인을 다 읽기 전에 띄운 창에는 아직 없다. 탭도 그때까지는 없다.
+    private PluginHost _plugins = null!;
+    private readonly List<string> _openFirst;
+    private OpeningCard? _opening;
     private readonly List<Tab> _tabs = [];
     private Tab? _active;
     private bool _fullscreen;
@@ -54,23 +57,48 @@ public partial class MainWindow : Window
     internal NativeMethods.ScreenPoint? OpenedAt { get; init; }
     public IEnumerable<ViewerPane> PanesInOrder => _tabs.Select(t => t.Pane);
 
-    /// <param name="plugins">앱이 불러 둔 플러그인. 탭마다 Fork해서 쓴다.</param>
-    /// <param name="paths">탭으로 열 파일들. 없으면 빈 탭 하나로 시작한다.</param>
-    public MainWindow(PluginHost plugins, IReadOnlyList<string> paths)
+    /// <summary>탭 없는 창. Start를 부르면 paths를 탭으로 연다. 그 전에 띄워야 하면 ShowOpening을 쓴다.</summary>
+    public MainWindow(IReadOnlyList<string> paths)
     {
         Themes.EnsureApplied();
         InitializeComponent();
-        _plugins = plugins;
-        var files = paths.Select(FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        _shape = ShapeFor(files.LastOrDefault());
-        if (files.Count == 0) AddTab((string?)null);
-        else foreach (var file in files) AddTab(file);
+        _openFirst = paths.Select(FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private MainWindow(PluginHost plugins, ViewerPane pane)
+    /// <summary>플러그인을 읽는 동안 파일 이름과 여는 중이라는 안내만 있는 창을 띄운다.</summary>
+    public void ShowOpening()
     {
-        Themes.EnsureApplied();
-        InitializeComponent();
+        var last = _openFirst.LastOrDefault();
+        var name = last is null ? FileAssociations.DisplayName : Path.GetFileName(last);
+        if (last is not null) Enum.TryParse(Settings.Current.WindowShapes.GetValueOrDefault(ShapeKey(last)), out _shape);
+        Title = last is null ? WindowTitle : $"{name} - {WindowTitle}";
+        NewTabButton.IsEnabled = false;
+        _opening = new OpeningCard { FileName = name };
+        Panes.Children.Add(_opening);
+        Show();
+    }
+
+    /// <summary>처음에 받은 파일을 탭으로 연다. 없으면 빈 탭 하나로 시작한다.</summary>
+    /// <param name="plugins">앱이 불러 둔 플러그인. 탭마다 Fork해서 쓴다.</param>
+    public void Start(PluginHost plugins)
+    {
+        _plugins = plugins;
+        var last = _openFirst.LastOrDefault();
+        var shape = ShapeFor(last);
+        if (last is not null) RememberShape(last, shape);
+        // 먼저 띄운 창의 모양이 이 파일에 맞지 않으면 한 번 맞춘다.
+        if (shape != _shape && _opening is not null && WindowState == WindowState.Normal)
+            NativeMethods.CenterOnMonitor(new WindowInteropHelper(this).Handle, MonitorPoint(), work => SizeOn(work, shape));
+        _shape = shape;
+        if (_openFirst.Count == 0) AddTab((string?)null);
+        else foreach (var file in _openFirst) AddTab(file);
+        NewTabButton.IsEnabled = true;
+        Panes.Children.Remove(_opening);
+        _opening = null;
+    }
+
+    private MainWindow(PluginHost plugins, ViewerPane pane) : this([])
+    {
         _plugins = plugins;
         AddTab(pane);
     }
@@ -392,7 +420,8 @@ public partial class MainWindow : Window
             else if (Settings.Current.OpenInNewWindow)
             {
                 // 탐색기에서 열었으면 그 탐색기가, 앱 안에서 열었으면 이 창이 있는 모니터에 띄운다.
-                shown = new MainWindow(_plugins, [path]) { OpenedAt = NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow()) };
+                shown = new MainWindow([path]) { OpenedAt = NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow()) };
+                shown.Start(_plugins);
                 shown.Show();
             }
             else
@@ -611,7 +640,17 @@ public partial class MainWindow : Window
     /// <summary>창의 처음 크기를 정하는 파일 종류. 사진·동영상과 빈 탭은 창의 기본 크기, 문서는 세로로 긴 크기, 표는 넓은 크기다.</summary>
     private enum WindowShape { Media, Document, Table }
 
-    private readonly WindowShape _shape;
+    private WindowShape _shape;
+
+    private static string ShapeKey(string path) => Path.GetExtension(path).ToLowerInvariant();
+
+    private static void RememberShape(string path, WindowShape shape)
+    {
+        var shapes = Settings.Current.WindowShapes;
+        if (shapes.GetValueOrDefault(ShapeKey(path)) == shape.ToString()) return;
+        shapes[ShapeKey(path)] = shape.ToString();
+        Settings.Current.Save();
+    }
 
     private WindowShape ShapeFor(string? path)
     {
@@ -681,11 +720,11 @@ public partial class MainWindow : Window
     /// <summary>창이 맡는 단축키(탭 넘기기·새 탭·탭 닫기). 처리했으면 true. 웹 편집기 안에서 누른 키도 탭이 여기로 넘긴다.</summary>
     public bool HandleShortcut(Key key, ModifierKeys modifiers)
     {
-        if (!modifiers.HasFlag(ModifierKeys.Control)) return false;
+        if (_active is null || !modifiers.HasFlag(ModifierKeys.Control)) return false;
         if (key == Key.Tab && _tabs.Count > 1)
         {
             var step = modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
-            Select(_tabs[(_tabs.IndexOf(_active!) + step + _tabs.Count) % _tabs.Count]);
+            Select(_tabs[(_tabs.IndexOf(_active) + step + _tabs.Count) % _tabs.Count]);
             return true;
         }
         if (key == Key.A && modifiers.HasFlag(ModifierKeys.Shift))
@@ -698,7 +737,7 @@ public partial class MainWindow : Window
             NewTab();
             return true;
         }
-        if (key is Key.W or Key.F4 && _active is not null)
+        if (key is Key.W or Key.F4)
         {
             CloseTab(_active);
             return true;
@@ -715,13 +754,13 @@ public partial class MainWindow : Window
     // 탭 줄 위에 놓은 파일. 탭 안에 놓은 것은 그 탭이 먼저 받아 처리한다.
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = _active is not null && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Handled || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
+        if (e.Handled || _active is null || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
         e.Handled = true;
         OpenFiles(files);
     }
