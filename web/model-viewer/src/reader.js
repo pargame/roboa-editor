@@ -1,6 +1,6 @@
 // STEP 파일을 읽는 일꾼. 먼저 조립 구조와 부품의 자리를 보내고, 형상은 엔진 여럿에 나눠 맡겨 읽는 대로 보낸다.
 import { assemble } from './assembly.js';
-import { boxOf, geometry, paint, toUtf8 } from './model.js';
+import { boxOf, geometry, paint, place, toUtf8 } from './model.js';
 import { scan, split } from './step.js';
 
 const ENGINES = Math.min(Math.max((navigator.hardwareConcurrency ?? 4) - 2, 2), 8);
@@ -55,7 +55,7 @@ async function read(buffer) {
       const { matrix, base } = model.parts[number];
       const key = String(base ?? shape.base);
       if (!colors.has(key)) colors.set(key, paint(shape.color, base ?? shape.base));
-      return { number, box: boxOf(shape.position, matrix), color: key };
+      return { number, box: boxOf(shape.position, matrix), center: place(shape.center, matrix), color: key };
     });
     const { position, normal, index, edges } = shape;
     postMessage({ shape: { position, normal, index, edges, colors }, placed },

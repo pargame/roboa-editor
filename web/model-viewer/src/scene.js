@@ -39,7 +39,6 @@ export function createStage(canvas, { onPick, onFocus }) {
   const solid = new Set([looks.plain.face, looks.picked.face]);
 
   let root = null;
-  let tree = null;
   let parts = [];
   let moves = [];
   let shown = [];
@@ -116,7 +115,6 @@ export function createStage(canvas, { onPick, onFocus }) {
       root.traverse((o) => o.geometry?.dispose());
     }
     root = new Group();
-    tree = model.tree;
     parts = model.parts.map((part) => {
       // 벌리는 거리는 모델의 좌표로 재므로 자리보다 바깥에 둔다.
       const holder = new Group();
@@ -131,7 +129,7 @@ export function createStage(canvas, { onPick, onFocus }) {
 
   /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 잰다. */
   function measure() {
-    moves = explosion(tree, parts);
+    moves = explosion(parts);
     arrange();
   }
 
@@ -145,9 +143,9 @@ export function createStage(canvas, { onPick, onFocus }) {
       for (const name of ['position', 'normal']) geometry.setAttribute(name, base.getAttribute(name));
       return [key, geometry];
     }));
-    for (const { number, box, color } of placed) {
+    for (const { number, box, center, color } of placed) {
       const part = parts[number];
-      part.box = box;
+      Object.assign(part, { box, center });
       part.mesh = new Mesh(painted.get(color), looks.plain.face);
       part.outline = new LineSegments(edge, looks.plain.edge);
       part.mesh.userData.number = number;

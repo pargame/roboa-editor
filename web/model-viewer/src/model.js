@@ -71,7 +71,21 @@ export function geometry(meshes) {
     at += mesh.attributes.position.array.length;
     side += mesh.index.array.length;
   }
-  return { position, normal, index, color, base: meshes.find((m) => m.color)?.color ?? null, edges: edges(faces, index, position, normal) };
+  return { position, normal, index, color, base: meshes.find((m) => m.color)?.color ?? null, center: balance(index, position), edges: edges(faces, index, position, normal) };
+}
+
+/** 겉면의 무게중심. 속이 빈 부품은 막힌 쪽으로 치우친다. */
+function balance(index, position) {
+  const sum = [0, 0, 0];
+  let area = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => position.subarray(index[i + k] * 3, index[i + k] * 3 + 3));
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const size = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+    area += size;
+    for (let k = 0; k < 3; k++) sum[k] += (size * (a[k] + b[k] + c[k])) / 3;
+  }
+  return area > 0 ? sum.map((v) => v / area) : [0, 0, 0];
 }
 
 const DEFAULT_COLOR = [0.48, 0.52, 0.58];
@@ -81,7 +95,10 @@ export function paint(color, base) {
   return color.map((v, i) => (Number.isNaN(v) ? (base ?? DEFAULT_COLOR)[i % 3] : v));
 }
 
-/** 자리(matrix, 열 우선 4×4)로 옮긴 점들의 테두리 상자. */
+/** 자리(matrix, 열 우선 4×4)로 옮긴 점. */
+export const place = ([x, y, z], m) => [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]);
+
+/** 자리(matrix)로 옮긴 점들의 테두리 상자. */
 export function boxOf(points, m) {
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < points.length; i += 3) {

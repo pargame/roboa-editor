@@ -92,14 +92,30 @@ test('크기는 mm로 재고 매끈하게 이은 원통에는 모서리 선을 �
   assert.ok([0, 1, 2].some(along));
 });
 
-test('분해하면 쌓인 부품은 떨어지고 나란한 부품은 나란히 남는다', () => {
-  const leaf = (n) => ({ parts: [n], children: [] });
-  const parts = [[0, 0, 0, 100, 100, 5], [10, 10, 4, 20, 20, 8], [50, 50, 4, 60, 60, 8]].map((box) => ({ box }));
-  const moves = explosion({ parts: [0, 1, 2], children: [0, 1, 2].map(leaf) }, parts);
-  const boxes = parts.map((p, i) => exploded(p.box, moves[i], 1));
-  assert.deepEqual(boxes[0], parts[0].box);
-  assert.ok(boxes[1][2] > boxes[0][5]);
-  assert.equal(boxes[1][2], boxes[2][2]);
+const bodies = (...list) => list.map(([box, center], leaf) => ({ leaf, box, center }));
+
+test('분해하면 함체는 두고 속의 부품을 열린 쪽으로 멀리 있는 것부터 차례로 꺼낸다', () => {
+  // 위(z)가 열린 상자, 그 속의 기판과 나사, 뚜껑, 옆 벽에 꽂힌 안테나
+  const parts = bodies([[0, 0, 0, 100, 60, 40], [50, 30, 14]], [[10, 10, 5, 90, 50, 7]], [[12, 12, 7, 88, 48, 10]], [[0, 0, 38, 100, 60, 45]], [[95, 20, 10, 140, 30, 20]]);
+  const moves = explosion(parts);
+  assert.deepEqual(moves[0], [0, 0, 0]);
+  assert.ok(moves.slice(1, 4).every(([x, y, z]) => x === 0 && y === 0 && z > 0));
+  assert.ok(moves[1][2] < moves[2][2] && moves[2][2] < moves[3][2]);
+  assert.ok(moves[4][0] > 0 && moves[4][2] === 0);
+  assert.deepEqual(exploded(parts[3].box, moves[3], 0), parts[3].box);
+});
+
+test('담은 부품이 적어도 가장 큰 함체면 막힌 쪽을 뚫지 않는다', () => {
+  // 앞(y가 작은 쪽)이 막힌 덮개 속에 센서가 있고 기판과 자석은 뒤로 나와 있다
+  const moves = explosion(bodies([[0, 0, 0, 50, 20, 50], [25, 7, 25]], [[5, 2, 5, 45, 14, 45]], [[2, 19, 2, 48, 22, 48]], [[5, 21, 5, 45, 24, 45]]));
+  assert.ok(moves[1][1] > 18 && moves[1][1] < moves[2][1] && moves[2][1] < moves[3][1]);
+});
+
+test('담은 것이 없으면 가장 큰 부품에서 쌓인 방향으로 벌리고 나란한 부품은 나란히 남는다', () => {
+  const moves = explosion(bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 4, 20, 20, 8]], [[50, 50, 4, 60, 60, 8]], [[50, 50, -9, 60, 60, 0]]));
+  assert.deepEqual(moves[0], [0, 0, 0]);
+  assert.ok(moves[1][2] > 0 && moves[3][2] < 0);
+  assert.deepEqual(moves[1], moves[2]);
 });
 
 test('시점은 보이는 것만 담고 하나만 보면 그것만 담는다', () => {
