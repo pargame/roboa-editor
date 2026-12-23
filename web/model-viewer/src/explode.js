@@ -1,4 +1,5 @@
 // 분해할 때 부품마다 옮겨 갈 거리. 기준 부품은 제자리에 두고, 나머지는 기준점에서 떨어진 거리에 비례해 벌리되, 앞뒤로 겹쳐 있던 부품 사이는 적어도 GAP만큼 떨어지게 한다.
+// 먼 부품은 가까운 부품보다 덜 가지 않으므로 얼마나 벌리든 놓인 순서가 바뀌지 않는다.
 import { centerOf, reachOf, shift, sizeOf, union } from './box.js';
 
 // 가장 먼 부품과 기준점 사이를 더 벌릴 거리(기준 부품의 크기에 대한 비율)
@@ -9,16 +10,21 @@ const GAP = 0.12;
 const SIDE_LEAST = 0.4;
 const AXES = [0, 1, 2];
 
-/** 부품의 { leaf, box, center }로 부품마다 끝까지 벌렸을 때 옮길 거리를 정한다. center는 겉면의 무게중심이고 없으면 상자의 가운데를 쓴다. */
+/** 부품의 { leaf, box, center }로 부품마다 끝까지 벌렸을 때 옮길 거리를 정한다. center는 겉면의 무게중심이고 없으면 상자의 가운데를 쓴다. 덩어리가 여럿이면 큰 덩어리일수록 무겁게 평균한다. */
 export function explosion(parts) {
   const bodies = [];
   parts.forEach((part) => (bodies[part.leaf] ??= []).push(part));
   const pieces = bodies.map((all) => {
     const box = union(all.map((p) => p.box));
-    return { box, middle: centerOf(box), center: all.length === 1 && all[0].center ? all[0].center : centerOf(box), single: all.length === 1, move: [0, 0, 0] };
+    return { box, middle: centerOf(box), center: balanceOf(all), single: all.length === 1, move: [0, 0, 0] };
   });
   if (pieces.length > 1) spread(pieces);
   return parts.map((part) => pieces[part.leaf].move);
+}
+
+function balanceOf(all) {
+  const weights = all.map(({ box }) => reachOf(box) ** 2 || Number.MIN_VALUE), total = weights.reduce((a, b) => a + b);
+  return AXES.map((k) => all.reduce((sum, { box, center }, i) => sum + (center ?? centerOf(box))[k] * (weights[i] / total), 0));
 }
 
 function spread(pieces) {
@@ -45,16 +51,17 @@ function spread(pieces) {
   }
 }
 
-/** 같은 쪽으로 가는 부품들을 기준점에서 가까운 것부터 보며, 앞서 놓은 부품과 앞뒤로 겹치면 gap만큼 떨어질 때까지 더 보낸다. 나란한 부품은 나란히 둔다. */
+/** 같은 쪽으로 가는 부품들을 기준점에서 가까운 것부터 보며, 앞서 놓은 부품보다 덜 가지 않게 하고, 앞뒤로 겹치면 gap만큼 떨어질 때까지 더 보낸다. 나란한 부품은 나란히 둔다. */
 function separate(way, base, exit, gap) {
   for (const sign of [1, -1]) {
     // 열린 쪽으로 꺼내는 부품은 이미 기준 부품을 빠져나왔다.
     const layers = !way[0].side && exit * sign > 0 ? [] : [{ box: base.box, end: sign > 0 ? base.box[way[0].k + 3] : -base.box[way[0].k] }];
-    const going = way.filter(({ distance }) => distance * sign > 0).sort((a, b) => Math.abs(a.distance) - Math.abs(b.distance));
+    const going = way.filter(({ distance }) => distance * sign > 0).sort((a, b) => (a.piece.center[a.k] - b.piece.center[b.k]) * sign);
+    let by = 0;
     for (const { piece: { box, move }, k } of going) {
       const across = AXES.filter((other) => other !== k);
       const low = sign > 0 ? box[k] : -box[k + 3], high = sign > 0 ? box[k + 3] : -box[k];
-      let by = move[k] * sign;
+      by = Math.max(by, move[k] * sign);
       for (const layer of layers) if (across.every((a) => box[a] < layer.box[a + 3] && layer.box[a] < box[a + 3])) by = Math.max(by, layer.end + gap - low);
       move[k] = by * sign;
       layers.push({ box, end: high + by });
@@ -87,19 +94,18 @@ function reference(pieces) {
 }
 
 /** 기준 부품의 옆면 하나로만 튀어나온 부품(안테나, 거치대 등)이 빠질 축과, 그 면에서 떨어진 거리. 없으면 null. */
-function sideOf({ box }, base, axis) {
-  const middle = centerOf(box);
+function sideOf({ box, center }, base, axis) {
   const gap = (k) => Math.max(box[k] - base.box[k + 3], base.box[k] - box[k + 3], 0);
   let best = null;
   for (const k of AXES) {
     const below = box[k] < base.box[k], above = box[k + 3] > base.box[k + 3];
     if (k === axis || below === above) continue;
-    const distance = above ? middle[k] - base.box[k + 3] : base.box[k] - middle[k];
+    const distance = above ? center[k] - base.box[k + 3] : base.box[k] - center[k];
     if (!best || distance > best.distance) best = { k, distance, sign: above ? 1 : -1 };
   }
   // 축을 따라 더 멀리 떨어져 있으면 앞이나 뒤에 놓인 것이다.
   if (best && gap(axis) > gap(best.k)) return null;
-  // 벽에 걸친 부품은 가운데가 안쪽에 있어도 바깥으로 뺀다.
+  // 벽에 걸친 부품은 무게중심이 안쪽에 있어도 바깥으로 뺀다.
   return best && [best.k, best.sign * Math.max(best.distance, 1e-3)];
 }
 

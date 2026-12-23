@@ -173,6 +173,15 @@ test('끝까지 벌리면 얇게 겹친 부품 사이도 저마다 벌어진다'
   for (let i = 1; i < at.length; i++) assert.ok(at[i][2] - at[i - 1][5] > 10, `${i}번째 틈 ${at[i][2] - at[i - 1][5]}`);
 });
 
+test('겹치지 않은 부품이 섞여 있어도 얼마나 벌리든 놓인 순서가 그대로다', () => {
+  // 왼쪽에 겹겹이 쌓인 얇은 판 넷, 오른쪽에 그보다 조금 먼 부품, 한 부품인 나사 둘(머리가 앞쪽이라 무게중심도 앞쪽)
+  const parts = bodies([[0, 0, 0, 100, 100, 5]], [[5, 5, 5, 40, 40, 6]], [[5, 5, 6, 40, 40, 7]], [[5, 5, 7, 40, 40, 8]], [[5, 5, 8, 40, 40, 9]], [[60, 60, 8, 90, 90, 12]], [[70, 70, 300, 80, 80, 310]]);
+  for (const x of [10, 30]) parts.push({ leaf: 7, box: [x, 10, 1, x + 4, 14, 10], center: [x + 2, 12, 7.8] });
+  const moves = explosion(parts), heightOf = ({ box, center }) => center?.[2] ?? (box[2] + box[5]) / 2;
+  const order = (amount) => parts.map((p, i) => [i, heightOf(p) + moves[i][2] * amount]).sort((a, b) => a[1] - b[1]).map(([i]) => i);
+  for (const amount of [0.1, 0.25, 0.5, 1]) assert.deepEqual(order(amount), order(0));
+});
+
 test('담은 것이 없으면 가장 큰 부품에서 쌓인 방향으로 벌리고 나란한 부품은 나란히 남는다', () => {
   const moves = explosion(bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 4, 20, 20, 8]], [[50, 50, 4, 60, 60, 8]], [[50, 50, -9, 60, 60, 0]]));
   assert.deepEqual(moves[0], [0, 0, 0]);
