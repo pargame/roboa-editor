@@ -134,20 +134,21 @@ export function split(step) {
     else styles.set(target, [n]);
     if (shape[target]) dropped.add(n);
   }
-  const holders = new Map();
   const contexts = new Map();
   for (const n of step.of(...step.kindsLike(/SHAPE_REPRESENTATION$/))) {
     const inside = step.refs(n);
     for (const item of inside) if (items.has(item) && !contexts.has(item)) contexts.set(item, inside.at(-1));
   }
-  const gone = (n) => dropped.has(n) || (shape[n] === 1 && /FACE|SHELL|BREP/.test(step.kinds[n]));
-  for (const n of step.of('MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION', 'DRAUGHTING_MODEL', 'PRESENTATION_LAYER_ASSIGNMENT', ...step.kindsLike(/SHAPE_REPRESENTATION$/)))
-    if (step.refs(n).some(gone)) holders.set(n, prune(step, n, gone));
 
   const top = step.ids.reduce((a, b) => Math.max(a, b), 0) + 1;
   const head = step.bytes.subarray(0, step.first), tail = step.bytes.subarray(step.last);
 
   function skeleton() {
+    const gone = (n) => dropped.has(n) || (shape[n] === 1 && /FACE|SHELL|BREP/.test(step.kinds[n]));
+    const holders = new Map();
+    for (const n of step.of('MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION', 'DRAUGHTING_MODEL', 'PRESENTATION_LAYER_ASSIGNMENT', ...step.kindsLike(/SHAPE_REPRESENTATION$/)))
+      if (step.refs(n).some(gone)) holders.set(n, prune(step, n, gone));
+
     const starts = [];
     for (let n = 0; n < step.count; n++) if (!shape[n] && !items.has(n) && !dropped.has(n)) starts.push(n);
     const text = [];
@@ -182,7 +183,7 @@ export function split(step) {
     return corners.flatMap((n) => step.body(n).replace(/'[^']*'/g, '').match(/-?\d+\.?\d*(?:E[-+]?\d+)?/gi)?.slice(0, 3).map(Number) ?? []);
   }
 
-  return { units, skeleton, piece, outline, weight: (i) => units[i].entities.length };
+  return { units, skeleton, piece, outline, inShape: (n) => shape[n] === 1, weight: (i) => units[i].entities.length };
 }
 
 const firstText = (body) => /^\(\s*('(?:[^']|'')*')/.exec(body)?.[1] ?? "''";

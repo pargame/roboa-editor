@@ -3,7 +3,7 @@
 
 const MAX_DEPTH = 100;
 
-const strings = (text) => [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => decode(m[1]));
+export const strings = (text) => [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => decode(m[1]));
 
 /** STEP 글자 표기(\X2\BCFC\X0\, \X\B0, '')를 푼다. */
 function decode(text) {
@@ -15,7 +15,7 @@ function decode(text) {
     .trim();
 }
 
-/** 맨 위 제품들. 마디는 { name, units: [형상 순번], children }. units는 step.js split의 것이다. */
+/** 맨 위 제품들. 마디는 { name, units: [형상 순번], representations, usage, children }이고 usage는 조립품에 넣은 요소다. units는 step.js split의 것이다. */
 export function readStructure(step, units) {
   const push = (map, key, value) => {
     if (map.has(key)) map.get(key).push(value);
@@ -40,7 +40,7 @@ export function readStructure(step, units) {
   const used = new Set();
   for (const n of step.of('NEXT_ASSEMBLY_USAGE_OCCURRENCE')) {
     const [parent, child] = step.refs(n);
-    push(children, parent, child);
+    push(children, parent, { child, usage: n });
     used.add(child);
   }
 
@@ -56,7 +56,7 @@ export function readStructure(step, units) {
         found.push(...unitsOf.get(item));
       }
     }
-    return found;
+    return { units: found, representations: seen };
   }
   function nameOf(definition) {
     const formation = step.refs(definition)[0];
@@ -66,10 +66,10 @@ export function readStructure(step, units) {
   }
 
   const known = new Map();
-  function node(definition, depth) {
-    if (depth > MAX_DEPTH) return { name: '', units: [], children: [] };
-    if (!known.has(definition)) known.set(definition, { name: nameOf(definition), units: unitsIn(definition) });
-    return { ...known.get(definition), children: (children.get(definition) ?? []).map((child) => node(child, depth + 1)) };
+  function node(definition, depth, usage) {
+    if (depth > MAX_DEPTH) return { name: '', units: [], representations: new Set(), children: [] };
+    if (!known.has(definition)) known.set(definition, { name: nameOf(definition), ...unitsIn(definition) });
+    return { ...known.get(definition), usage, children: (children.get(definition) ?? []).map((next) => node(next.child, depth + 1, next.usage)) };
   }
   return step.of('PRODUCT_DEFINITION', 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS')
     .filter((n) => !used.has(n))

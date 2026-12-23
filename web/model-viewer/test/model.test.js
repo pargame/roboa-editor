@@ -1,13 +1,14 @@
 // 3D 모델을 읽는 부분의 점검. npm test로 돌린다. 시험 파일은 occt-import-js 패키지에 든 공개 예제를 쓴다.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { change, describe, find, report } from '../src/ask.js';
-import { assemble } from '../src/assembly.js';
+import { assemble, engineLayout } from '../src/assembly.js';
 import { reachOf, sizeOf, union } from '../src/box.js';
 import { exploded, explosion } from '../src/explode.js';
 import { between, directionOf, follow, headingOf } from '../src/glide.js';
+import { readLayout } from '../src/layout.js';
 import { boxOf, geometry, toUtf8 } from '../src/model.js';
 import { countOf, focus, opened, show, subject } from '../src/state.js';
 import { scan, split } from '../src/step.js';
@@ -15,14 +16,17 @@ import { placeMeshes } from '../src/structure.js';
 
 const packageRoot = new URL('../node_modules/occt-import-js/', import.meta.url);
 const engine = await createRequire(import.meta.url)('occt-import-js')();
-const sample = (name) => readFileSync(new URL(`test/testfiles/cax-if/${name}`, packageRoot));
+const samples = new URL('test/testfiles/', packageRoot);
+const sample = (name) => readFileSync(new URL(`cax-if/${name}`, samples));
 
 const facesOf = (meshes) => meshes.reduce((n, m) => n + m.brep_faces.length, 0);
+
+const byEngine = (step, pieces) => engineLayout(engine.ReadStepFile(pieces.skeleton(), null), step, pieces);
 
 function open(bytes) {
   const step = scan(toUtf8(bytes));
   const pieces = split(step);
-  const { model, users } = assemble(engine.ReadStepFile(pieces.skeleton(), null), step, pieces);
+  const { model, users } = assemble(readLayout(step, pieces) ?? byEngine(step, pieces), pieces);
   const names = [];
   const visit = (node) => (node.children.length === 0 ? names.push(node.name) : node.children.forEach(visit));
   visit(model.tree);
@@ -76,6 +80,42 @@ test('형상을 나눠 읽어도 통째로 읽은 것과 자리·면이 같다',
     assert.equal(left.length, 0, name);
     assert.equal(parts.reduce((n, p) => n + faces[p.unit], 0), facesOf(meshes), name);
   }
+});
+
+test('글에서 바로 읽은 구조·이름·자리는 엔진이 읽은 것과 같고, 드문 방식은 엔진에 맡긴다', () => {
+  const direct = [];
+  for (const name of readdirSync(samples, { recursive: true }).filter((n) => /\.(stp|step)$/i.test(n))) {
+    const step = scan(toUtf8(readFileSync(new URL(name.split(/[\\/]/).map(encodeURIComponent).join('/'), samples))));
+    const pieces = split(step), layout = readLayout(step, pieces);
+    if (!layout) continue;
+    direct.push(name.split(/[\\/]/).at(-1));
+    const { model } = assemble(layout, pieces), { model: expected } = assemble(byEngine(step, pieces), pieces);
+    assert.deepEqual(model.tree, expected.tree, name);
+    const colors = pieces.units.map((_, i) => geometry(engine.ReadStepFile(pieces.piece(i), null).meshes).base);
+    model.parts.forEach((part, i) => {
+      const other = expected.parts[i];
+      assert.deepEqual([part.unit, part.leaf], [other.unit, other.leaf], name);
+      assert.ok(part.matrix.every((v, k) => Math.abs(v - other.matrix[k]) < 1e-6) && Math.abs(part.scale - other.scale) < 1e-6, name);
+      // 색은 형상과 함께 읽으므로 거기서 같아야 한다.
+      if (other.base) colors[part.unit].forEach((v, k) => assert.ok(Math.abs(v - other.base[k]) < 1e-4, name));
+    });
+  }
+  // OpenCascade, Pro/E, 인치·미터 파일은 바로 읽고, MAPPED_ITEM을 쓴 파일은 엔진에 맡긴다.
+  for (const name of ['as1-oc-214.stp', 'as1_pe_203.stp', 'dm1-id-214.stp', 'cube-in.step', 'cube-m.step']) assert.ok(direct.includes(name), name);
+  assert.ok(!direct.includes('as1-tu-203.stp'));
+});
+
+test('자리마다 색을 달리 입혔거나 자리가 빠진 파일은 엔진에 맡긴다', () => {
+  const text = new TextDecoder().decode(sample('as1-oc-214.stp'));
+  const layoutOf = (changed) => {
+    const step = scan(new TextEncoder().encode(changed));
+    return readLayout(step, split(step));
+  };
+  assert.ok(layoutOf(text));
+  const end = text.lastIndexOf('ENDSEC;');
+  const usage = /#(\d+)\s*=\s*PRODUCT_DEFINITION_SHAPE\('Placement/.exec(text)?.[1] ?? /#(\d+)\s*=\s*CONTEXT_DEPENDENT_SHAPE_REPRESENTATION/.exec(text)[1];
+  assert.equal(layoutOf(`${text.slice(0, end)}#999999=PRESENTATION_STYLE_BY_CONTEXT((),#${usage});\n${text.slice(end)}`), null);
+  assert.equal(layoutOf(text.replace(/#\d+\s*=\s*CONTEXT_DEPENDENT_SHAPE_REPRESENTATION\([^;]*;/, '')), null);
 });
 
 test('같은 형상은 한 번만 읽는다', () => {

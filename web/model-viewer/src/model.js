@@ -2,7 +2,6 @@
 
 /** 부품 이름이 EUC-KR(CP949)로 적힌 파일은 UTF-8로 바꾼다. 엔진은 UTF-8로만 읽는다. */
 export function toUtf8(bytes) {
-  if (!bytes.some((b) => b >= 0x80)) return bytes;
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return bytes;

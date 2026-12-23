@@ -14,7 +14,7 @@ export function explosion(parts) {
   parts.forEach((part) => (bodies[part.leaf] ??= []).push(part));
   const pieces = bodies.map((all) => {
     const box = union(all.map((p) => p.box));
-    return { box, center: all.length === 1 && all[0].center ? all[0].center : centerOf(box), single: all.length === 1, move: [0, 0, 0] };
+    return { box, middle: centerOf(box), center: all.length === 1 && all[0].center ? all[0].center : centerOf(box), single: all.length === 1, move: [0, 0, 0] };
   });
   if (pieces.length > 1) spread(pieces);
   return parts.map((part) => pieces[part.leaf].move);
@@ -45,9 +45,9 @@ function spread(pieces) {
 
 /** 기준 부품과 벌릴 축, 기준점. 다른 부품을 가장 많이 담은 부품(함체 등)이면 막힌 쪽 끝을 기준점으로 삼아 열린 쪽으로 꺼낸다. exit는 속의 부품이 그 부품을 빠져나올 거리다. */
 function reference(pieces) {
-  const inside = (box, p) => AXES.every((k) => p[k] > box[k] && p[k] < box[k + 3]);
+  const inside = (box, p) => p[0] > box[0] && p[0] < box[3] && p[1] > box[1] && p[1] < box[4] && p[2] > box[2] && p[2] < box[5];
   // 네 귀퉁이 나사처럼 흩어진 덩어리들의 상자는 비어 있으므로 담은 것으로 치지 않는다.
-  const held = pieces.map(({ box, single }) => !single ? 0 : pieces.filter((other) => other.box !== box && inside(box, centerOf(other.box))).length);
+  const held = pieces.map(({ box, single }) => !single ? 0 : pieces.reduce((n, other) => (other.box !== box && inside(box, other.middle) ? n + 1 : n), 0));
   const most = Math.max(...held);
   const biggest = pieces.reduce((a, b) => (reachOf(b.box) > reachOf(a.box) ? b : a));
   const base = pieces[held.indexOf(most)];
