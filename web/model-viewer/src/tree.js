@@ -1,5 +1,5 @@
 // 왼쪽 부품 목록. 조립품은 접고 펴며, 줄을 누르면 고르고 두 번 누르면 그것만 본다. 체크를 끄면 그 부품이나 조립품을 통째로 숨긴다.
-import { countOf, focus, offered, select, show, visible } from './state.js';
+import { countOf, focus, select, show, visible } from './state.js';
 
 // 부품이 이보다 많으면 조립품을 접은 채로 시작한다.
 const OPEN_LIMIT = 60;
@@ -37,6 +37,7 @@ export function createTree(list, view) {
     }
     entry.count = document.createElement('span');
     entry.count.className = 'count';
+    entry.count.textContent = countOf(view.state, node.parts);
     line.append(entry.count);
     const inner = document.createElement('ul');
     inner.append(...node.children.map((child) => {
@@ -79,12 +80,11 @@ export function createTree(list, view) {
       list.replaceChildren(row(tree, 0, tree.parts.length <= OPEN_LIMIT));
     }
     if (fresh || state.query !== before.query) filter(tree, state.query);
-    for (const [node, { item, line, check, count }] of rows) {
-      const all = offered(state, node.parts).length, on = visible(state, node.parts).length;
-      item.hidden = all === 0 || item.dataset.match === 'false';
+    for (const [node, { item, line, check }] of rows) {
+      const all = node.parts.length, on = visible(state, node.parts).length;
+      item.hidden = item.dataset.match === 'false';
       line.classList.toggle('selected', node === state.selection);
       line.classList.toggle('off', on === 0);
-      if (count) count.textContent = countOf(state, offered(state, node.parts));
       // 일부만 숨긴 조립품은 섞인 표시로 두고, 누르면 모두 보인다.
       check.checked = on === all;
       check.indeterminate = on > 0 && on < all;

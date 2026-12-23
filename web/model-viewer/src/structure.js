@@ -1,9 +1,7 @@
-// STEP 글에서 조립 구조, 부품 이름, 부품에 적어 둔 속성을 읽는다. 엔진은 두 단계 아래의 조립품을 한 덩어리로 뭉치고
+// STEP 글에서 조립 구조와 부품 이름을 읽는다. 엔진은 두 단계 아래의 조립품을 한 덩어리로 뭉치고
 // Creo처럼 형상을 한 겹 싸서 내보낸 파일의 부품 이름을 "SOLID"로 돌려주므로, 자리만 엔진 것을 쓴다.
 
 const MAX_DEPTH = 100;
-// 부품에 적어 두면 에디터가 알아듣는 속성. 케이스 여부, 분해할 때 옮길 거리, 보이는 조건, 고를 수 있는 구성.
-const PROPERTY = 'roboa:';
 
 const strings = (text) => [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => decode(m[1]));
 
@@ -17,7 +15,7 @@ function decode(text) {
     .trim();
 }
 
-/** 맨 위 제품들. 마디는 { name, units: [형상 순번], traits: { 속성: 값 }, children }. units는 step.js split의 것이다. */
+/** 맨 위 제품들. 마디는 { name, units: [형상 순번], children }. units는 step.js split의 것이다. */
 export function readStructure(step, units) {
   const push = (map, key, value) => {
     if (map.has(key)) map.get(key).push(value);
@@ -45,16 +43,6 @@ export function readStructure(step, units) {
     push(children, parent, child);
     used.add(child);
   }
-  const traits = new Map();
-  for (const n of step.of('PROPERTY_DEFINITION_REPRESENTATION')) {
-    const [property, representation] = step.refs(n);
-    if (property === undefined || representation === undefined || step.kinds[property] !== 'PROPERTY_DEFINITION') continue;
-    const key = strings(step.body(property))[0] ?? '';
-    const value = step.refs(representation).find((r) => step.kinds[r] === 'DESCRIPTIVE_REPRESENTATION_ITEM');
-    if (!key.startsWith(PROPERTY) || value === undefined) continue;
-    const owner = step.refs(property).at(-1);
-    traits.set(owner, { ...traits.get(owner), [key.slice(PROPERTY.length)]: strings(step.body(value))[1] ?? '' });
-  }
 
   function unitsIn(definition) {
     const seen = new Set(), found = [], queue = [...(shapes.get(definition) ?? [])];
@@ -79,8 +67,8 @@ export function readStructure(step, units) {
 
   const known = new Map();
   function node(definition, depth) {
-    if (depth > MAX_DEPTH) return { name: '', units: [], traits: {}, children: [] };
-    if (!known.has(definition)) known.set(definition, { name: nameOf(definition), units: unitsIn(definition), traits: traits.get(definition) ?? {} });
+    if (depth > MAX_DEPTH) return { name: '', units: [], children: [] };
+    if (!known.has(definition)) known.set(definition, { name: nameOf(definition), units: unitsIn(definition) });
     return { ...known.get(definition), children: (children.get(definition) ?? []).map((child) => node(child, depth + 1)) };
   }
   return step.of('PRODUCT_DEFINITION', 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS')
@@ -101,11 +89,11 @@ export function placeMeshes(root, roots, unitOf) {
   };
   collect(root);
   let next = 0, fits = true;
-  const place = ({ name, units, traits, children }) => {
+  const place = ({ name, units, children }) => {
     const meshes = order.slice(next, next += units.length);
     const sorted = (list) => [...list].sort((a, b) => a - b).join();
     if (sorted(meshes.map(unitOf)) !== sorted(units)) fits = false;
-    return { name, traits, meshes, children: fits ? children.map(place) : [] };
+    return { name, meshes, children: fits ? children.map(place) : [] };
   };
   const placed = { name: '', meshes: [], children: roots.map(place) };
   return fits && next === order.length ? placed : root;

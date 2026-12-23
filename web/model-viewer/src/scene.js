@@ -7,13 +7,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { calm, createCamera } from './camera.js';
 import { exploded, explosion, moveAt } from './explode.js';
 import { follow } from './glide.js';
-import { isFaded, isOffered } from './state.js';
 
 // 이만큼 안에서 눌렀다 떼면 돌린 것이 아니라 고른 것으로 본다.
 const CLICK_SLOP = 5;
-// 부품이 분해 막대를, 모델이 세우기를, 투명한 정도가 단추를 뒤따르는 늦음(ms).
-const LAG = { amount: 110, tilt: 150, faded: 90, ghost: 90 };
-const CLEAR = { faded: 0.16, ghost: 0.05 };
+// 부품이 분해 막대를, 모델이 세우기를, 나머지가 흐려지는 정도가 뒤따르는 늦음(ms).
+const LAG = { amount: 110, tilt: 150, ghost: 90 };
+// 하나만 볼 때 나머지 부품의 진하기
+const GHOST = 0.05;
 
 export function createStage(canvas, { onPick, onFocus }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -30,14 +30,11 @@ export function createStage(canvas, { onPick, onFocus }) {
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options,
   });
   const line = (color, opacity, options) => new LineBasicMaterial({ color, transparent: true, opacity, ...options });
-  const see = { transparent: true, depthWrite: false };
   // 부품의 모습마다 면과 모서리 선. 고른 부품은 강조색으로 빛난다.
   const looks = {
     plain: { face: surface(), edge: line(0x101216, 0.45) },
     picked: { face: surface({ emissiveIntensity: 0.55 }), edge: line(0x101216, 0.6) },
-    faded: { face: surface(see), edge: line(0x8a8f98, 0.75, { depthWrite: false }) },
-    pickedFaded: { face: surface({ ...see, opacity: 0.3, emissiveIntensity: 0.55 }), edge: line(0x8a8f98, 0.6, { depthWrite: false }) },
-    ghost: { face: surface({ ...see, vertexColors: false, color: 0x8a8f98 }), edge: line(0x8a8f98, 0.1, { depthWrite: false }) },
+    ghost: { face: surface({ transparent: true, depthWrite: false, vertexColors: false, color: 0x8a8f98 }), edge: line(0x8a8f98, 0.1, { depthWrite: false }) },
   };
   const solid = new Set([looks.plain.face, looks.picked.face]);
 
@@ -47,7 +44,7 @@ export function createStage(canvas, { onPick, onFocus }) {
   let moves = [];
   let shown = [];
   // 지금 값과 뒤따르는 목표
-  const now = { amount: 0, tilt: 0, faded: CLEAR.faded, ghost: CLEAR.ghost };
+  const now = { amount: 0, tilt: 0, ghost: GHOST };
   const goal = { ...now };
 
   let queued = false;
@@ -82,13 +79,12 @@ export function createStage(canvas, { onPick, onFocus }) {
     eye.advance(time);
   }
 
-  /** 지금 값대로 부품을 벌리고 모델을 세우고 투명하게 한다. */
+  /** 지금 값대로 부품을 벌리고 모델을 세우고 나머지를 흐린다. */
   function arrange() {
     if (!root) return;
     root.rotation.x = now.tilt;
     root.updateMatrixWorld();
     parts.forEach(({ holder }, i) => holder.position.set(...moveAt(moves[i], now.amount)));
-    looks.faded.face.opacity = now.faded;
     looks.ghost.face.opacity = now.ghost;
   }
 
@@ -127,7 +123,7 @@ export function createStage(canvas, { onPick, onFocus }) {
       root.add(holder);
       return { ...part, holder, mesh: null };
     });
-    Object.assign(now, { amount: 0, tilt: 0, faded: CLEAR.faded, ghost: CLEAR.ghost });
+    Object.assign(now, { amount: 0, tilt: 0, ghost: GHOST });
     Object.assign(goal, now);
     scene.add(root);
     measure();
@@ -161,31 +157,24 @@ export function createStage(canvas, { onPick, onFocus }) {
     }
   }
 
-  function lookOf(state, number, chosen, kept) {
-    if (kept && !kept.has(number)) return 'ghost';
-    const picked = !kept && chosen.has(number);
-    if (isFaded(state, number)) return picked ? 'pickedFaded' : 'faded';
-    return picked ? 'picked' : 'plain';
-  }
-
-  let used = new Set();
+  let wasGhost = false;
   function paint(state) {
     const chosen = new Set(state.selection?.parts), kept = state.focus && new Set(state.focus.parts);
-    const using = new Set();
+    let ghost = false;
     shown = [];
     parts.forEach(({ holder, mesh, outline }, i) => {
-      holder.visible = isOffered(state, i) && !state.hidden.has(i);
+      holder.visible = !state.hidden.has(i);
       if (!holder.visible) return;
       shown.push(i);
-      const look = lookOf(state, i, chosen, kept);
-      using.add(look);
+      const look = kept ? (kept.has(i) ? 'plain' : 'ghost') : chosen.has(i) ? 'picked' : 'plain';
+      ghost ||= look === 'ghost';
       if (!mesh) return;
       mesh.material = looks[look].face;
       outline.material = looks[look].edge;
     });
-    // 투명해질 때는 서서히 옅어진다.
-    for (const look of ['faded', 'ghost']) if (using.has(look) && !used.has(look)) now[look] = 1;
-    used = using;
+    // 서서히 흐려진다.
+    if (ghost && !wasGhost) now.ghost = 1;
+    wasGhost = ghost;
     goal.amount = state.amount;
     goal.tilt = state.up ? Math.PI / 2 : 0;
     redraw();
@@ -195,7 +184,7 @@ export function createStage(canvas, { onPick, onFocus }) {
   function hit(e) {
     const area = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new Vector2(((e.clientX - area.left) / area.width) * 2 - 1, 1 - ((e.clientY - area.top) / area.height) * 2), eye.camera);
-    // 투명한 부품은 지나쳐 안쪽 부품을 고른다.
+    // 흐린 부품은 지나쳐 안쪽 부품을 고른다.
     const targets = shown.map((i) => parts[i].mesh).filter((mesh) => mesh && solid.has(mesh.material));
     return raycaster.intersectObjects(targets, false)[0]?.object.userData.number ?? null;
   }
@@ -219,7 +208,7 @@ export function createStage(canvas, { onPick, onFocus }) {
       if (root) draw();
     },
     setAccent(color) {
-      for (const { face } of [looks.picked, looks.pickedFaded]) face.emissive = new Color(color);
+      looks.picked.face.emissive = new Color(color);
       redraw();
     },
   };

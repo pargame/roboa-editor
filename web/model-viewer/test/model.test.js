@@ -8,7 +8,7 @@ import { reachOf, sizeOf, union } from '../src/box.js';
 import { exploded, explosion } from '../src/explode.js';
 import { between, directionOf, follow, headingOf } from '../src/glide.js';
 import { boxOf, geometry, toUtf8 } from '../src/model.js';
-import { choose, countOf, focus, hasCase, isFaded, lacking, offered, opened, show, subject } from '../src/state.js';
+import { countOf, focus, opened, show, subject } from '../src/state.js';
 import { scan, split } from '../src/step.js';
 import { placeMeshes } from '../src/structure.js';
 
@@ -27,24 +27,6 @@ function open(bytes) {
   visit(model.tree);
   const read = pieces.units.map((_, i) => engine.ReadStepFile(pieces.piece(i), null).meshes);
   return { ...model, names, users, shapes: read.map(geometry), faces: read.map(facesOf) };
-}
-
-/** 이름이 name인 제품마다 속성을 적어 넣은 파일. */
-function describe(bytes, traits) {
-  const step = scan(bytes);
-  let next = Math.max(...step.ids) + 1;
-  const context = step.ids[step.refs(step.refs(step.of('SHAPE_DEFINITION_REPRESENTATION')[0])[1]).at(-1)];
-  const lines = [];
-  for (const [name, key, value] of traits)
-    for (const n of step.of('PRODUCT_DEFINITION')) {
-      const product = step.refs(step.refs(n)[0]).find((r) => step.kinds[r] === 'PRODUCT');
-      if (!step.body(product).includes(`'${name}'`)) continue;
-      const [a, b, c, d] = [next++, next++, next++, next++];
-      lines.push(`#${a}=PROPERTY_DEFINITION('roboa:${key}','',#${step.ids[n]});`, `#${b}=DESCRIPTIVE_REPRESENTATION_ITEM('roboa:${key}','${value}');`,
-        `#${c}=REPRESENTATION('roboa:${key}',(#${b}),#${context});`, `#${d}=PROPERTY_DEFINITION_REPRESENTATION(#${a},#${c});`);
-    }
-  const text = bytes.toString('latin1'), end = text.lastIndexOf('ENDSEC;');
-  return Buffer.from(`${text.slice(0, end)}${lines.join('\n')}\n${text.slice(end)}`);
 }
 
 const outline = (node) => (node.children.length === 0 ? node.name : [node.name, ...node.children.map(outline)]);
@@ -71,11 +53,11 @@ test('한글 부품 이름은 어떤 방식으로 적혀 있어도 읽는다', (
 
 test('형상과 구조가 어긋나면 엔진이 준 구조를 쓴다', () => {
   const root = { name: '', meshes: [0], children: [] };
-  const part = (units) => ({ name: '부품', units, traits: {}, children: [] });
+  const part = (units) => ({ name: '부품', units, children: [] });
   const unitOf = () => 7;
   assert.equal(placeMeshes(root, [part([3])], unitOf), root);
   assert.equal(placeMeshes(root, [part([7]), part([7])], unitOf), root);
-  assert.deepEqual(placeMeshes(root, [part([7])], unitOf).children, [{ name: '부품', traits: {}, meshes: [0], children: [] }]);
+  assert.deepEqual(placeMeshes(root, [part([7])], unitOf).children, [{ name: '부품', meshes: [0], children: [] }]);
 });
 
 test('형상을 나눠 읽어도 통째로 읽은 것과 자리·면이 같다', () => {
@@ -120,40 +102,11 @@ test('분해하면 쌓인 부품은 떨어지고 나란한 부품은 나란히 �
   assert.equal(boxes[1][2], boxes[2][2]);
 });
 
-test('파일에 적힌 속성이 있을 때만 케이스·구성·분해 거리를 쓴다', () => {
-  const plain = opened(open(sample('as1-oc-214.stp')));
-  assert.ok(!hasCase(plain));
-  assert.deepEqual(plain.model.options, []);
-
-  const options = [
-    { key: 'base', title: '받침', default: 'on', choices: [{ id: 'on', name: '있음' }, { id: 'off', name: '없음' }] },
-    { key: 'extra', multi: true, default: ['nut'], choices: [{ id: 'nut', name: '너트', needs: ['base', 'on', '받침'] }] },
-  ];
-  const model = open(describe(sample('as1-oc-214.stp'), [
-    ['plate', 'case', 'true'], ['plate', 'option', 'base=on'], ['nut', 'option', 'extra=nut'], ['l-bracket', 'option', '모르는 것=1'],
-    ['nut-bolt-assembly', 'explode', '0 0 30'], ['as1', 'options', JSON.stringify(options)], ['rod', 'explode', '잘못된 값'],
-  ]));
-  let state = opened(model);
-  const names = () => offered(state).map((n) => model.names[model.parts[n].leaf]);
-  assert.equal(countOf(state, offered(state)), 18);
-  assert.ok(hasCase(state));
-  state = { ...state, seeCase: true };
-  assert.deepEqual(model.tree.parts.filter((n) => isFaded(state, n)).map((n) => model.names[model.parts[n].leaf]), ['plate']);
-
-  // 받침을 빼면 그것이 있어야 켤 수 있는 것도 함께 빠진다.
-  state = { ...state, ...choose(state, model.options[0], 'off') };
-  assert.equal(lacking(model.options[1].choices[0], state.config), '받침');
-  assert.ok(!hasCase(state) && !names().includes('nut') && !names().includes('plate') && names().includes('l-bracket'));
-
-  const moves = explosion(model.tree, model.parts);
-  model.parts.forEach((p, i) => assert.equal(exploded(p.box, moves[i], 1)[2] - p.box[2] > 29, p.move !== null));
-  assert.equal(model.parts.filter((p) => p.move).length, 12);
-});
-
 test('시점은 보이는 것만 담고 하나만 보면 그것만 담는다', () => {
   const { model } = opened(open(sample('as1-oc-214.stp')));
   const start = opened(model), [first] = model.tree.children;
   assert.equal(subject(start).length, 18);
+  assert.equal(countOf(start), 18);
   const hidden = { ...start, ...show(start, first, false) };
   assert.equal(subject(hidden).length, 18 - first.parts.length);
   assert.deepEqual(subject({ ...hidden, ...focus(hidden, first) }), first.parts);

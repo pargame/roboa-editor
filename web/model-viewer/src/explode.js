@@ -9,9 +9,8 @@ const OUTER_UNTIL = 0.7;
 // 이보다 조금 겹치면 서로 비켜 있는 것으로 본다.
 const TOUCH = 0.05;
 
-/** 파일에 적힌 거리가 있으면 그것을 쓰고, 없으면 조립품마다 쌓인 방향을 찾아 그 방향으로 벌린다. */
+/** 조립품마다 쌓인 방향을 찾아 그 방향으로 벌린다. */
 export function explosion(tree, parts) {
-  if (parts.some((p) => p.move)) return parts.map((p) => ({ all: p.move ?? [0, 0, 0] }));
   const moves = parts.map(() => ({ outer: [0, 0, 0], inner: [0, 0, 0] }));
   const visit = (node, depth) => {
     const children = node.children.map((child) => ({ child, box: union(child.parts.map((p) => parts[p].box)) }));
@@ -25,8 +24,7 @@ export function explosion(tree, parts) {
 }
 
 /** 막대가 amount(0~1)일 때 옮긴 거리. */
-export function moveAt({ all, outer, inner }, amount) {
-  if (all) return all.map((v) => v * amount);
+export function moveAt({ outer, inner }, amount) {
   const first = Math.min(amount / OUTER_UNTIL, 1), then = Math.max((amount - INNER_FROM) / (1 - INNER_FROM), 0);
   return outer.map((v, k) => v * first + inner[k] * then);
 }

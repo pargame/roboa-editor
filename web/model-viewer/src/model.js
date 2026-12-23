@@ -15,34 +15,32 @@ export function toUtf8(bytes) {
 const GENERIC = /^(solid|compound|shell|compsolid|face|open cascade.*|=>\[.*\])?[\s_\-.\d]*$/i;
 
 /**
- * 조립 구조(tree)와 부품 목록(parts), 고를 수 있는 구성(options). tree의 마디는 { name, parts: [부품 번호], children }이고
+ * 조립 구조(tree)와 부품 목록(parts). tree의 마디는 { name, parts: [부품 번호], children }이고
  * parts는 아래 마디의 것까지 모두 담는다. children이 없는 마디가 부품 하나이고, 이름 없는 덩어리 여럿으로 된 부품은
- * parts도 여럿이다. parts의 항목은 placeOf(i)가 준 자리에 물려받은 속성 { isCase, move, when }과 부품의 순번(leaf)을 더한 것이다.
+ * parts도 여럿이다. parts의 항목은 placeOf(i)가 준 자리에 부품의 순번(leaf)을 더한 것이다.
  */
 export function buildModel(root, names, placeOf) {
   const parts = [];
-  let options = [], leaves = 0;
+  let leaves = 0;
 
-  function leaf(name, meshes, traits) {
+  function leaf(name, meshes) {
     const first = parts.length;
-    parts.push(...meshes.map((mesh) => ({ ...placeOf(mesh), ...traits, leaf: leaves })));
+    parts.push(...meshes.map((mesh) => ({ ...placeOf(mesh), leaf: leaves })));
     leaves++;
     return { name: name || '부품', parts: meshes.map((_, i) => first + i), children: [] };
   }
 
-  function visit(node, owner, above, depth) {
+  function visit(node, owner, depth) {
     const name = GENERIC.test(node.name) ? owner : node.name;
-    const traits = inherit(above, node.traits);
-    if (node.traits?.options) options = readOptions(node.traits.options) ?? options;
     const unnamed = node.meshes.filter((m) => GENERIC.test(names[m]));
     // 조립품에 든 부품은 덩어리가 여럿이어도 부품 하나다. 파일 전체가 제품 하나면 덩어리마다 나눈다.
-    if (depth > 1 && node.children.length === 0 && unnamed.length > 0 && unnamed.length === node.meshes.length) return leaf(name, unnamed, traits);
+    if (depth > 1 && node.children.length === 0 && unnamed.length > 0 && unnamed.length === node.meshes.length) return leaf(name, unnamed);
     const children = [
       ...node.meshes.map((m) => {
         const number = unnamed.indexOf(m) + 1;
-        return leaf(number === 0 ? names[m] : unnamed.length > 1 ? `${name || '부품'} ${number}` : name, [m], traits);
+        return leaf(number === 0 ? names[m] : unnamed.length > 1 ? `${name || '부품'} ${number}` : name, [m]);
       }),
-      ...node.children.map((child) => visit(child, name, traits, depth + 1)).filter(Boolean),
+      ...node.children.map((child) => visit(child, name, depth + 1)).filter(Boolean),
     ];
     if (children.length === 0) return null;
     // 하나만 든 마디는 접는다. 이름은 부품 것을 쓴다.
@@ -50,26 +48,8 @@ export function buildModel(root, names, placeOf) {
     return { name: name || '조립품', parts: children.flatMap((c) => c.parts), children };
   }
 
-  const tree = visit(root, '', { isCase: false, move: null, when: [] }, 0);
-  return tree && { tree, parts, options };
-}
-
-function inherit(above, traits = {}) {
-  const move = traits.explode?.trim().split(/\s+/).map(Number);
-  return {
-    isCase: above.isCase || traits.case === 'true',
-    move: move?.length === 3 && move.every(Number.isFinite) ? move : above.move,
-    when: [...above.when, ...(traits.option ?? '').split(';').map((s) => s.split('=').map((v) => v.trim())).filter((s) => s.length === 2)],
-  };
-}
-
-function readOptions(text) {
-  try {
-    const list = JSON.parse(text);
-    return Array.isArray(list) ? list.filter((o) => o?.key && Array.isArray(o.choices)) : null;
-  } catch {
-    return null;
-  }
+  const tree = visit(root, '', 0);
+  return tree && { tree, parts };
 }
 
 /** 엔진이 돌려준 형상 여러 조각을 하나로 이은 것. color는 면마다 입힌 색이고, 입히지 않은 자리는 NaN으로 둔다. */

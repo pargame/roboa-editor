@@ -2,9 +2,8 @@
 import { forwardKeys, send, serve } from '../../shared/host.js';
 import { reachOf, sizeOf, union } from './box.js';
 import { commands, placeCommands } from './commands.js';
-import { createOptions } from './options.js';
 import { createStage } from './scene.js';
-import { back, countOf, createView, focus, offered, opened, select, subject } from './state.js';
+import { back, countOf, createView, focus, opened, select, subject } from './state.js';
 import { createTree } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +23,6 @@ const stage = createStage($('canvas'), {
 });
 
 view.watch(stage.paint);
-createOptions($('options'), view);
 createTree($('tree'), view);
 placeCommands(view);
 view.watch(guide);
@@ -57,10 +55,9 @@ function describe(state) {
   document.body.classList.toggle('single', leaves.length === 1);
   if (!node) return;
   $('name').textContent = node.name;
-  const numbers = offered(state, node.parts);
-  const same = node.children.length > 0 ? 0 : leaves.filter((leaf) => leaf.name === node.name && offered(state, leaf.parts).length > 0).length;
+  const same = node.children.length > 0 ? 0 : leaves.filter((leaf) => leaf.name === node.name).length;
   $('detail').textContent = [
-    node.children.length > 0 && `부품 ${countOf(state, numbers)}개`, sizeText(numbers), same > 1 && `같은 이름 ${same}개`,
+    node.children.length > 0 && `부품 ${countOf(state, node.parts)}개`, sizeText(node.parts), same > 1 && `같은 이름 ${same}개`,
   ].filter(Boolean).join('  ·  ');
 }
 
@@ -176,11 +173,11 @@ serve({
     const { shown, done } = read(await response.arrayBuffer());
     finishing = done;
     await shown;
-    return { parts: countOf(view.state, offered(view.state)) };
+    return { parts: countOf(view.state) };
   },
   async finish() {
     await finishing;
-    return { size: sizeText(offered(view.state)) };
+    return { size: sizeText(view.state.model.tree.parts) };
   },
 });
 send({ kind: 'ready' });
