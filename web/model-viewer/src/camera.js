@@ -18,6 +18,8 @@ const PAUSE = 250;
 const SHAKE = 5;
 // 가장 가까이 다가가는 거리(보는 부품들의 크기에 대한 비율)
 const CLOSEST = 0.001;
+// 끌 때 화면이 손을 따라붙는 정도(한 번 그릴 때마다 남은 거리에 대한 비율)
+const FIRM = 0.3;
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** cornersOf(numbers)는 부품들의 테두리 상자 꼭짓점(지금 놓인 자리), pointAt(x, y)는 화면의 그 자리(0~1)에 보이는 부품의 점(없으면 null)이다. */
@@ -27,6 +29,7 @@ export function createCamera(canvas, { cornersOf, pointAt, redraw }) {
   const controls = new OrbitControls(camera, canvas);
   controls.zoomToCursor = true;
   controls.enableDamping = !calm.matches;
+  controls.dampingFactor = FIRM;
 
   let subject = [];
   // 옮겨 가는 중: { from, to, start, time }. to에 distance가 없으면 subject가 꽉 차는 자리로 간다.
@@ -127,6 +130,16 @@ export function createCamera(canvas, { cornersOf, pointAt, redraw }) {
     return point;
   }
 
+  function aimAt({ clientX, clientY }) {
+    const area = canvas.getBoundingClientRect();
+    return aim((clientX - area.left) / area.width, (clientY - area.top) / area.height);
+  }
+
+  // 옮기는 거리는 바라보는 점의 깊이를 따르므로, 잡은 부품이 포인터에 붙어 다니게 그 깊이로 맞춘다.
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 2 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey))) aimAt(e);
+  }, { capture: true });
+
   /** point를 화면의 제자리에 두고 다가가거나 물러난다. 점까지의 거리를 같은 비율로 줄이므로 앞이든 뒤든, 화면 끝이든 똑같이 커진다. */
   function zoomAt(point, amount) {
     flight = null;
@@ -154,8 +167,7 @@ export function createCamera(canvas, { cornersOf, pointAt, redraw }) {
     e.stopImmediatePropagation();
     const { clientX: x, clientY: y, timeStamp: time } = e;
     if (time - turned.time > PAUSE || Math.hypot(x - turned.x, y - turned.y) > SHAKE) {
-      const area = canvas.getBoundingClientRect();
-      turned = { x, y, point: aim((x - area.left) / area.width, (y - area.top) / area.height) };
+      turned = { x, y, point: aimAt(e) };
     }
     turned.time = time;
     // 터치패드로 벌리면 Ctrl과 함께 작은 값으로 온다.
