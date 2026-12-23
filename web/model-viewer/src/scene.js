@@ -66,7 +66,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     const box = exploded(parts[i].box, moves[i], now.amount);
     return [0, 1, 2, 3, 4, 5, 6, 7].map((c) => new Vector3(box[c & 1 ? 3 : 0], box[c & 2 ? 4 : 1], box[c & 4 ? 5 : 2]).applyQuaternion(root.quaternion));
   });
-  const eye = createCamera(canvas, { cornersOf, depthAt, redraw });
+  const eye = createCamera(canvas, { cornersOf, pointAt, redraw });
 
   let last = null;
   function advance(time) {
@@ -215,23 +215,21 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     return raycaster.intersectObjects(targets, false)[0] ?? null;
   }
 
-  /** 화면의 이 자리에 보이는 부품까지의 깊이. 빈 곳이면 화면에서 가장 가까운 부품의 것이고, 앞에 부품이 없으면 null이다. */
-  function depthAt(x, y) {
-    const { camera } = eye, forward = camera.getWorldDirection(new Vector3());
-    const depthOf = (point) => point.clone().sub(camera.position).dot(forward);
+  /** 화면의 이 자리에 보이는 부품의 점. 빈 곳이면 화면에서 가장 가까운 부품의 가운데이고, 앞에 부품이 없으면 null이다. */
+  function pointAt(x, y) {
     const struck = strike(x, y);
-    if (struck) return depthOf(struck.point);
-    let nearest = { away: Infinity, depth: null };
+    if (struck) return struck.point;
+    const { camera } = eye, forward = camera.getWorldDirection(new Vector3());
+    let nearest = { away: Infinity, middle: null };
     for (const i of shown) {
       if (parts[i].mesh && !solid.has(parts[i].mesh.material)) continue;
       const middle = new Vector3(...centerOf(exploded(parts[i].box, moves[i], now.amount))).applyQuaternion(root.quaternion);
-      const depth = depthOf(middle);
-      if (depth <= 0) continue;
-      const seen = middle.project(camera);
+      if (middle.clone().sub(camera.position).dot(forward) <= 0) continue;
+      const seen = middle.clone().project(camera);
       const away = Math.hypot((seen.x - (x * 2 - 1)) * camera.aspect, seen.y - (1 - y * 2));
-      if (away < nearest.away) nearest = { away, depth };
+      if (away < nearest.away) nearest = { away, middle };
     }
-    return nearest.depth;
+    return nearest.middle;
   }
 
   // 포인터 아래의 부품은 화면을 그릴 때마다 한 번만 찾는다. 돌리거나 옮기는 중에는 찾지 않는다.

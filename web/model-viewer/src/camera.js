@@ -7,27 +7,32 @@ const FIELD_OF_VIEW = 30;
 const SLOPE = Math.tan((FIELD_OF_VIEW / 2) * (Math.PI / 180));
 // 화면 가장자리에 두는 여백(화면에서 쓰는 비율)
 const FILL = 0.93;
-// 시점을 옮기는 시간과 키로 확대하는 시간(ms).
+// 시점을 옮기는 시간(ms).
 const GLIDE = 700;
-const ZOOM = 200;
+// 휠 한 칸(100)에 약 1.25배로 확대하고, 화면은 이만큼(ms) 늦게 뒤따른다.
+const WHEEL = 0.0022;
+const ZOOM_LAG = 45;
 // 휠을 이만큼 쉬었다 돌리면 새로 확대하는 것으로 본다(ms).
 const PAUSE = 250;
+// 돌리는 동안 포인터가 이만큼(픽셀) 안에서 흔들리는 것은 같은 자리로 본다.
+const SHAKE = 5;
 // 가장 가까이 다가가는 거리(보는 부품들의 크기에 대한 비율)
 const CLOSEST = 0.001;
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** cornersOf(numbers)는 부품들의 테두리 상자 꼭짓점(지금 놓인 자리), depthAt(x, y)는 화면의 그 자리(0~1)에 보이는 부품까지의 깊이(없으면 null)다. */
-export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
+/** cornersOf(numbers)는 부품들의 테두리 상자 꼭짓점(지금 놓인 자리), pointAt(x, y)는 화면의 그 자리(0~1)에 보이는 부품의 점(없으면 null)이다. */
+export function createCamera(canvas, { cornersOf, pointAt, redraw }) {
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 1000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
   controls.zoomToCursor = true;
-  controls.zoomSpeed = 2;
   controls.enableDamping = !calm.matches;
 
   let subject = [];
   // 옮겨 가는 중: { from, to, start, time }. to에 distance가 없으면 subject가 꽉 차는 자리로 간다.
   let flight = null;
+  // 확대하는 중: 화면에서 제자리에 둘 점(point)과 아직 옮기지 않은 배율의 로그(left), 앞서 옮긴 때(time).
+  let pull = null;
   // 아직 손대지 않은 화면은 창 크기가 바뀌면 다시 맞춘다.
   let untouched = true;
   // 위아래 막대에 가리는 높이의 비율
@@ -81,6 +86,7 @@ export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
 
   function fly(to, time) {
     settle();
+    pull = null;
     const { reach } = middle(cornersOf(subject));
     flight = { from: here(), to, start: performance.now(), time: calm.matches ? 0 : time };
     controls.minDistance = Math.min(controls.minDistance, reach * CLOSEST);
@@ -91,7 +97,10 @@ export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
 
   /** 옮겨 가는 중이면 이 때의 자리에 둔다. 부품이 벌어지거나 서는 중이면 그 가운데를 따라간다. */
   function advance(now) {
-    if (!flight) return controls.update();
+    if (!flight) {
+      if (pull) approach(now);
+      return controls.update();
+    }
     const { from, to, start, time } = flight;
     const progress = time === 0 ? 1 : (now - start) / time;
     const corners = cornersOf(subject);
@@ -108,27 +117,56 @@ export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
     redraw();
   }
 
-  /** 바라보는 점을 화면의 그 자리에 보이는 부품의 깊이로 옮긴다. 확대는 바라보는 점까지의 거리에 비례하므로, 그대로 두면 그 점보다 뒤에 있는 부품에는 다가가지 못한다. 보이는 모습은 바뀌지 않는다. */
+  /** 화면의 그 자리에 보이는 부품의 점. 바라보는 점도 그 깊이로 옮겨 확대한 뒤에는 그 부품을 중심으로 돈다. 보이는 모습은 바뀌지 않는다. */
   function aim(x, y) {
     camera.updateMatrixWorld();
-    const depth = depthAt(x, y);
-    if (depth !== null) controls.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new Vector3()), Math.max(depth, controls.minDistance));
+    const point = pointAt(x, y) ?? controls.target.clone();
+    const forward = camera.getWorldDirection(new Vector3());
+    const depth = Math.max(point.clone().sub(camera.position).dot(forward), controls.minDistance);
+    controls.target.copy(camera.position).addScaledVector(forward, depth);
+    return point;
   }
 
+  /** point를 화면의 제자리에 두고 다가가거나 물러난다. 점까지의 거리를 같은 비율로 줄이므로 앞이든 뒤든, 화면 끝이든 똑같이 커진다. */
+  function zoomAt(point, amount) {
+    flight = null;
+    untouched = false;
+    const distance = camera.position.distanceTo(point);
+    const low = Math.log((controls.minDistance * 2) / distance), high = Math.log(controls.maxDistance / distance);
+    pull = { point, left: Math.min(Math.max((pull?.left ?? 0) + amount, Math.min(low, 0)), Math.max(high, 0)), time: pull?.time ?? performance.now() };
+    redraw();
+  }
+
+  function approach(now) {
+    const { point, left, time } = pull;
+    const rest = calm.matches ? 0 : left * Math.exp(-Math.max(now - time, 0) / ZOOM_LAG);
+    const done = Math.abs(rest) < 0.002;
+    const scale = Math.exp(done ? left : left - rest);
+    for (const at of [camera.position, controls.target]) at.sub(point).multiplyScalar(scale).add(point);
+    pull = done ? null : { point, left: rest, time: Math.max(now, time) };
+    redraw();
+  }
+
+  // OrbitControls의 확대는 바라보는 점에 다가갈수록 느려지므로 휠은 여기서 받는다. 이어서 돌리는 동안에는 같은 점으로 다가간다.
   let turned = { time: -Infinity };
-  // OrbitControls보다 먼저 받는다. 이어서 돌리는 동안에는 같은 부품으로 다가간다.
-  canvas.addEventListener('wheel', ({ clientX, clientY, timeStamp: time }) => {
-    if (time - turned.time > PAUSE || clientX !== turned.clientX || clientY !== turned.clientY) {
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const { clientX: x, clientY: y, timeStamp: time } = e;
+    if (time - turned.time > PAUSE || Math.hypot(x - turned.x, y - turned.y) > SHAKE) {
       const area = canvas.getBoundingClientRect();
-      aim((clientX - area.left) / area.width, (clientY - area.top) / area.height);
+      turned = { x, y, point: aim((x - area.left) / area.width, (y - area.top) / area.height) };
     }
-    turned = { clientX, clientY, time };
-  }, { capture: true, passive: true });
+    turned.time = time;
+    // 터치패드로 벌리면 Ctrl과 함께 작은 값으로 온다.
+    zoomAt(turned.point, e.deltaY * WHEEL * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 5 : 1));
+  }, { capture: true, passive: false });
 
   // 옮겨 가는 중에 끌거나 휠을 돌리면 그 자리에서 손에 넘긴다.
   controls.addEventListener('start', () => {
     untouched = false;
     flight = null;
+    pull = null;
   });
   controls.addEventListener('change', redraw);
 
@@ -145,15 +183,10 @@ export function createCamera(canvas, { cornersOf, depthAt, redraw }) {
     finish() {
       settle();
       if (flight) flight.time = 0;
+      if (pull) pull.time = -Infinity;
       advance(performance.now());
     },
-    zoom(factor) {
-      if (!flight) aim(0.5, 0.5);
-      const now = flight?.to ?? here();
-      const to = now.distance === undefined ? { ...now, ...fit(cornersOf(subject), now) } : now;
-      untouched = false;
-      fly({ ...to, distance: to.distance / factor }, flight?.time ?? ZOOM);
-    },
+    zoom: (factor) => zoomAt(aim(0.5, 0.5), -Math.log(factor)),
     /** 부품이 움직이는 동안(move) 보던 것이 화면을 같은 만큼 채우게 따라간다. 꽉 차 있었으면 끝까지 벌려도 밖으로 나가지 않는다. */
     follow(move) {
       if (flight || subject.length === 0) return move();
