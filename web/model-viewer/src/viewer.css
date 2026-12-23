@@ -69,7 +69,7 @@ aside {
 .foot button { width: 100%; }
 ul { margin: 0; padding: 0; list-style: none; }
 .row { scroll-margin-top: 54px; display: flex; align-items: center; height: 30px; padding-inline-end: 8px; border-radius: 7px; }
-.row:hover { background: var(--hover); }
+.row:hover, .row.hovered { background: var(--hover); }
 .row.selected { background: var(--on); }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .count { margin-inline-start: 6px; color: var(--app-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -117,6 +117,21 @@ canvas { position: absolute; inset: 0; display: block; outline: 0; touch-action:
 #hint { position: absolute; left: 16px; top: 20px; margin: 0; color: var(--app-text-secondary); font-size: 12px; pointer-events: none; }
 #card { top: 12px; left: 12px; width: 296px; flex-direction: column; align-items: stretch; padding: 10px 6px 6px; }
 #card .text { min-width: 0; padding: 0 8px 6px; }
+#tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 260px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--app-menu);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
 #name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
 #detail { color: var(--app-text-secondary); font-size: 12px; }
 #card [data-place] { display: flex; flex-wrap: wrap; gap: 2px; }

@@ -27,6 +27,8 @@ export function createTree(list, view) {
     item.append(line);
     line.addEventListener('click', () => view.change(select(view.state, node)));
     line.addEventListener('dblclick', () => view.change(focus(view.state, node)));
+    line.addEventListener('pointerenter', () => view.change({ hover: node }));
+    line.addEventListener('pointerleave', () => view.change({ hover: null }));
     for (const part of [caret, check]) for (const type of ['click', 'dblclick']) part.addEventListener(type, (e) => e.stopPropagation());
     check.addEventListener('change', () => view.change(show(view.state, node, check.checked)));
     const entry = { item, line, check };
@@ -70,6 +72,14 @@ export function createTree(list, view) {
     visit(tree, word === '');
   }
 
+  /** 포인터가 올라간 줄. 접혀 있으면 그것이 든 조립품에 표시한다. */
+  function mark(node) {
+    let at = node;
+    while (at && rows.get(at).line.offsetParent === null) at = parents.get(at);
+    list.querySelector('.hovered')?.classList.remove('hovered');
+    if (at) rows.get(at).line.classList.add('hovered');
+  }
+
   view.watch((state, before) => {
     const { tree } = state.model;
     const fresh = shownFor !== tree;
@@ -80,6 +90,10 @@ export function createTree(list, view) {
       list.replaceChildren(row(tree, 0, tree.parts.length <= OPEN_LIMIT));
     }
     if (fresh || state.query !== before.query) filter(tree, state.query);
+    if (!fresh && state.hover !== before.hover) {
+      mark(state.hover);
+      if (Object.keys(state).every((key) => key === 'hover' || state[key] === before[key])) return;
+    }
     for (const [node, { item, line, check }] of rows) {
       const all = node.parts.length, on = visible(state, node.parts).length;
       item.hidden = item.dataset.match === 'false';
@@ -92,6 +106,7 @@ export function createTree(list, view) {
     // 그림에서 고른 것도 목록에서 보이게 위 조립품을 펴고 그 자리로 간다.
     if (state.selection && state.selection !== before?.selection) {
       for (let at = parents.get(state.selection); at; at = parents.get(at)) rows.get(at).toggle(true);
+      mark(state.hover);
       rows.get(state.selection).line.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   });

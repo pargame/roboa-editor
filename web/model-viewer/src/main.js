@@ -12,6 +12,8 @@ const ZOOM_STEP = 1.25;
 const NOTICE = 0.02;
 // 막대와 화면 끝 사이
 const EDGE = 16;
+// 포인터와 부품 이름 사이
+const TIP_GAP = 14;
 
 const view = createView();
 // 부품(children 없는 마디)들. 순번은 parts의 leaf와 같다.
@@ -19,6 +21,7 @@ let leaves = [];
 const leafOf = (number) => leaves[view.state.model.parts[number].leaf];
 const stage = createStage($('canvas'), {
   onPick: (number) => view.state && view.change(select(view.state, number === null ? null : leafOf(number))),
+  onHover: point,
   onFocus: (number) => number !== null && view.change(focus(view.state, leafOf(number))),
 });
 
@@ -27,6 +30,22 @@ createTree($('tree'), view);
 placeCommands(view);
 view.watch(guide);
 view.watch(describe);
+
+/** 포인터가 올라간 부품을 알리고, 이름을 포인터 옆에 띄운다. 화면 끝에서는 반대쪽에 띄운다. */
+function point(number, at) {
+  if (!view.state) return;
+  const node = number === null ? null : leafOf(number);
+  if (node !== view.state.hover) view.change({ hover: node });
+  const tip = $('tip'), canvas = $('canvas');
+  canvas.style.cursor = node ? 'pointer' : '';
+  tip.hidden = !node;
+  if (!node) return;
+  tip.textContent = node.name;
+  const area = canvas.getBoundingClientRect(), x = at.clientX - area.left, y = at.clientY - area.top;
+  const left = x + TIP_GAP + tip.offsetWidth > area.width ? x - TIP_GAP - tip.offsetWidth : x + TIP_GAP;
+  const top = y + TIP_GAP + tip.offsetHeight > area.height ? y - TIP_GAP - tip.offsetHeight : y + TIP_GAP;
+  tip.style.transform = `translate(${Math.max(left, 0)}px, ${Math.max(top, 0)}px)`;
+}
 
 const boxOf = (numbers) => union(numbers.map(stage.boxOf));
 

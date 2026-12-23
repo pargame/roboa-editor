@@ -18,6 +18,8 @@ export function createView() {
 /** 모델을 처음 열었을 때의 상태. */
 export const opened = (model) => ({
   model,
+  // 포인터가 올라간 것. 화면에서는 부품, 목록에서는 줄이다.
+  hover: null,
   selection: null,
   focus: null,
   near: null,

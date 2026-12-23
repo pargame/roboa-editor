@@ -15,7 +15,7 @@ const LAG = { amount: 110, tilt: 150, ghost: 90 };
 // 하나만 볼 때 나머지 부품의 진하기
 const GHOST = 0.05;
 
-export function createStage(canvas, { onPick, onFocus }) {
+export function createStage(canvas, { onPick, onFocus, onHover }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
@@ -30,13 +30,14 @@ export function createStage(canvas, { onPick, onFocus }) {
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options,
   });
   const line = (color, opacity, options) => new LineBasicMaterial({ color, transparent: true, opacity, ...options });
-  // 부품의 모습마다 면과 모서리 선. 고른 부품은 강조색으로 빛난다.
+  // 부품의 모습마다 면과 모서리 선. 고른 부품은 강조색으로 빛나고, 포인터가 올라간 부품은 옅게 빛난다.
   const looks = {
     plain: { face: surface(), edge: line(0x101216, 0.45) },
+    hovered: { face: surface({ emissiveIntensity: 0.2 }), edge: line(0x101216, 0.6) },
     picked: { face: surface({ emissiveIntensity: 0.55 }), edge: line(0x101216, 0.6) },
     ghost: { face: surface({ transparent: true, depthWrite: false, vertexColors: false, color: 0x8a8f98 }), edge: line(0x8a8f98, 0.1, { depthWrite: false }) },
   };
-  const solid = new Set([looks.plain.face, looks.picked.face]);
+  const solid = new Set([looks.plain, looks.hovered, looks.picked].map((look) => look.face));
 
   let root = null;
   let parts = [];
@@ -157,14 +158,14 @@ export function createStage(canvas, { onPick, onFocus }) {
 
   let wasGhost = false;
   function paint(state) {
-    const chosen = new Set(state.selection?.parts), kept = state.focus && new Set(state.focus.parts);
+    const chosen = new Set(state.selection?.parts), hovered = new Set(state.hover?.parts), kept = state.focus && new Set(state.focus.parts);
     let ghost = false;
     shown = [];
     parts.forEach(({ holder, mesh, outline }, i) => {
       holder.visible = !state.hidden.has(i);
       if (!holder.visible) return;
       shown.push(i);
-      const look = kept ? (kept.has(i) ? 'plain' : 'ghost') : chosen.has(i) ? 'picked' : 'plain';
+      const look = kept && !kept.has(i) ? 'ghost' : !kept && chosen.has(i) ? 'picked' : hovered.has(i) ? 'hovered' : 'plain';
       ghost ||= look === 'ghost';
       if (!mesh) return;
       mesh.material = looks[look].face;
@@ -187,6 +188,22 @@ export function createStage(canvas, { onPick, onFocus }) {
     return raycaster.intersectObjects(targets, false)[0]?.object.userData.number ?? null;
   }
 
+  // 포인터 아래의 부품은 화면을 그릴 때마다 한 번만 찾는다. 돌리거나 옮기는 중에는 찾지 않는다.
+  let over = null;
+  function hover(e) {
+    if (over === null) requestAnimationFrame(() => {
+      const at = over;
+      over = null;
+      if (at) onHover(at.buttons === 0 ? hit(at) : null, at);
+    });
+    over = e;
+  }
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') hover(e); });
+  canvas.addEventListener('pointerleave', () => {
+    if (over) over = false;
+    onHover(null);
+  });
+
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; });
   canvas.addEventListener('pointerup', (e) => {
@@ -206,7 +223,7 @@ export function createStage(canvas, { onPick, onFocus }) {
       if (root) draw();
     },
     setAccent(color) {
-      looks.picked.face.emissive = new Color(color);
+      for (const { face } of [looks.hovered, looks.picked]) face.emissive = new Color(color);
       redraw();
     },
   };
