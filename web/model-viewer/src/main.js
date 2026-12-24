@@ -6,7 +6,7 @@ import { commands, placeCommands } from './commands.js';
 import { createGizmo } from './gizmo.js';
 import { headings } from './glide.js';
 import { createStage } from './scene.js';
-import { back, countOf, createView, focus, opened, select, subject } from './state.js';
+import { back, countOf, createView, focus, move, opened, select, spread, spreadOf, subject, target } from './state.js';
 import { createTree } from './tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +35,7 @@ const stage = createStage($('canvas'), {
   onPick: (number) => view.state && view.change(select(view.state, number === null ? null : leafOf(number))),
   onHover: point,
   onTurn: gizmo,
+  onMove: (step) => view.change(move(view.state, view.state.selection, step)),
   onFocus: (number) => number !== null && view.change(focus(view.state, leafOf(number))),
 });
 
@@ -82,7 +83,7 @@ function describe(state) {
   const node = state.selection;
   $('card').hidden = !node;
   $('hint').hidden = node !== null;
-  $('amount').value = state.amount * 100;
+  $('amount').value = spreadOf(state, target(state)).amount * 100;
   // 부품이 하나뿐이면 목록과 분해는 쓸 일이 없다.
   document.body.classList.toggle('single', leaves.length === 1);
   if (!node) return;
@@ -93,7 +94,7 @@ function describe(state) {
   ].filter(Boolean).join('  ·  ');
 }
 
-$('amount').addEventListener('input', (e) => view.change({ amount: Number(e.target.value) / 100 }));
+$('amount').addEventListener('input', (e) => view.change(spread(view.state, target(view.state), { amount: Number(e.target.value) / 100 })));
 $('find').addEventListener('input', (e) => view.change({ query: e.target.value }));
 $('list').addEventListener('click', () => {
   const closed = document.body.classList.toggle('no-list');
@@ -131,10 +132,11 @@ const fitting = new ResizeObserver(() => {
 });
 for (const area of [$('canvas').parentElement, $('bar')]) fitting.observe(area);
 
+const colorOf = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // 앱이 테마 색을 --app-* 변수로 넣어 준다. 고른 부품의 색도 그 강조색을 따른다.
-const applyAccent = () => stage.setAccent(getComputedStyle(document.documentElement).getPropertyValue('--app-accent').trim());
-new MutationObserver(applyAccent).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-applyAccent();
+const applyColors = () => stage.setColors(colorOf('--app-accent'), ['--axis-x', '--axis-y', '--axis-z'].map(colorOf));
+new MutationObserver(applyColors).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+applyColors();
 
 const startReader = () => new Worker('reader.js');
 // 엔진을 켜는 데 시간이 걸리므로 파일이 오기 전에 미리 켠다.
@@ -166,7 +168,7 @@ function read(buffer) {
       shown.resolve();
     } else if (data.done) {
       if (drawn === 0) return stop(new Error('부품의 형상을 읽지 못했어요'));
-      view.change({ usual: stage.measure() });
+      view.change(stage.measure());
       return stop();
     } else {
       count++;
@@ -193,15 +195,15 @@ function present(model) {
   };
   visit(model.tree);
   $('find').value = '';
-  view.change({ ...opened(model), usual: stage.open(model) });
+  view.change({ ...opened(model), ...stage.open(model) });
   sent = null;
 }
 
 // AI에게 마지막으로 보낸 그림. AI가 짚은 자리를 화면의 자리로 바꾸는 데 쓴다.
 let sent = null;
-const sceneNow = () => ({ told: tell(view.state), viewpoint: stage.viewpoint() });
+const sceneNow = () => ({ told: tell(view.state), spreads: view.state.spreads, moved: view.state.moved, viewpoint: stage.viewpoint() });
 // 가만히 있어도 시점을 다시 셈하면 끝자리가 달라지므로 조금은 봐준다.
-const sameScene = (a, b) => a.told === b.told && a.viewpoint.every((v, i) => Math.abs(v - b.viewpoint[i]) <= Math.max(Math.abs(v), 1) * 1e-3);
+const sameScene = (a, b) => ['told', 'spreads', 'moved'].every((key) => a[key] === b[key]) && a.viewpoint.every((v, i) => Math.abs(v - b.viewpoint[i]) <= Math.max(Math.abs(v), 1) * 1e-3);
 async function settled() {
   if (!view.state) throw new Error('아직 연 모델이 없어요');
   await finishing;
@@ -235,7 +237,7 @@ serve({
     const patch = change(await settled(), args);
     if (patch) view.change(patch);
     const side = Math.min(Math.max(args.max_size ?? PICTURE, 256), PICTURE_MAX);
-    const { data, width, height } = stage.picture(side, getComputedStyle(document.documentElement).getPropertyValue('--app-stage').trim());
+    const { data, width, height } = stage.picture(side, colorOf('--app-stage'));
     sent = { scene: sceneNow(), width, height };
     return { text: `${tell(view.state)}\n그림 ${width}×${height}`, image: data };
   },

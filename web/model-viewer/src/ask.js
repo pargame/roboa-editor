@@ -1,7 +1,7 @@
 // AI 연동이 쓰는 길. 부품을 글로 알려 주고(report), AI가 시킨 대로 화면 상태를 바꾼다(change). 사람이 보는 화면과 같은 상태를 쓴다.
 import { centerOf, sizeOf, union } from './box.js';
 import { headings } from './glide.js';
-import { axisOf, countOf, focus, isHidden, opened, show, visible, wayOf, ways } from './state.js';
+import { axisOf, countOf, focus, isHidden, opened, show, spread, spreadOf, visible, wayOf, ways } from './state.js';
 
 // 한 번에 알려 주는 줄 수. 넘치면 깊은 쪽부터 접는다.
 const MAX_LINES = 250;
@@ -27,7 +27,7 @@ export const numberOf = (tree, node) => numbered(tree).numbers.get(node);
 
 const round = (v) => Math.round(v * 100) / 100;
 const label = (tree, node) => `#${numberOf(tree, node)} ${node.name}`;
-const names = (tree, nodes) => nodes.slice(0, MAX_NAMES).map((n) => label(tree, n)).join(', ') + (nodes.length > MAX_NAMES ? ` 외 ${nodes.length - MAX_NAMES}개` : '');
+const names = (tree, nodes, note = () => '') => nodes.slice(0, MAX_NAMES).map((n) => label(tree, n) + note(n)).join(', ') + (nodes.length > MAX_NAMES ? ` 외 ${nodes.length - MAX_NAMES}개` : '');
 
 /** 번호(12, "#12")나 이름으로 찾은 것들. 이름이 꼭 같은 것이 없으면 그 글이 든 것을 모두 찾는다. */
 export function find(tree, wanted) {
@@ -47,27 +47,33 @@ function one(tree, wanted) {
   return found[0];
 }
 
-/** 통째로 숨은 것 가운데 가장 위의 것들. */
-function hiddenNodes(state) {
-  const visit = (node) => (isHidden(state, node) ? [node] : node.children.flatMap(visit));
-  return state.hidden.size > 0 ? visit(state.model.tree) : [];
-}
+/** 조건에 맞는 것 가운데 가장 위의 것들. */
+const topmost = (node, fits) => (fits(node) ? [node] : node.children.flatMap((child) => topmost(child, fits)));
+
+/** 통째로 같은 값인 것 가운데 가장 위의 것들. 값이 0이면 뺀다. */
+const alike = (tree, values) => topmost(tree, ({ parts }) => parts.every((n) => String(values[n]) === String(values[parts[0]])))
+  .filter(({ parts }) => [values[parts[0]]].flat().some((v) => v !== 0));
 
 /** 지금 화면에 무엇이 어떻게 보이는지. 사람이 고른 부품도 여기서 안다. */
 export function describe(state) {
-  const { tree } = state.model, hidden = hiddenNodes(state);
+  const { tree } = state.model, { moved } = state;
+  const hidden = topmost(tree, (node) => isHidden(state, node)), shifted = alike(tree, moved);
+  const apart = [...state.spreads.keys()].filter((node) => node !== tree && spreadOf(state, node).amount > 0);
+  const spreadText = (node) => `${Math.round(spreadOf(state, node).amount * 100)}%${wayOf(state, node) ? `(${ways[wayOf(state, node)].label})` : ''}`;
   return [
     `보이는 부품 ${countOf(state, visible(state, tree.parts))}/${countOf(state)}개`,
     state.selection && `고른 것 ${label(tree, state.selection)}`,
     state.focus && `하나만 보는 중 ${label(tree, state.focus)}`,
     state.near && `가까이 보는 중 ${label(tree, state.near)}`,
     hidden.length > 0 && `숨긴 것 ${names(tree, hidden)}`,
-    `분해 ${Math.round(state.amount * 100)}%${wayOf(state) ? `(${ways[wayOf(state)].label})` : ''}`,
+    `분해 ${spreadText(tree)}`,
+    apart.length > 0 && `따로 분해한 것 ${names(tree, apart, (node) => ` ${spreadText(node)}`)}`,
+    shifted.length > 0 && `옮긴 것 ${names(tree, shifted, (node) => `(${moved[node.parts[0]].map(round).join(', ')})`)}`,
     state.up && '세워 봄',
   ].filter(Boolean).join(' · ');
 }
 
-/** 조립 구조와 부품의 크기·자리. boxOf(번호)는 분해하지 않은 자리의 테두리 상자다. */
+/** 조립 구조와 부품의 크기·자리. boxOf(번호)는 분해하거나 옮기지 않은 자리의 테두리 상자다. */
 export function report(state, { part, find: wanted, from }, boxOf) {
   const { tree } = state.model, { list, numbers } = numbered(tree);
   const line = ({ node, depth }, base) => {
@@ -75,7 +81,7 @@ export function report(state, { part, find: wanted, from }, boxOf) {
     const count = node.children.length > 0 ? ` (부품 ${countOf(state, node.parts)}개)` : '';
     return `${'  '.repeat(Math.max(depth - base, 0))}${label(tree, node)}${count} · ${sizeOf(box).map(round).join(' × ')} · 가운데 ${centerOf(box).map(round).join(', ')}${isHidden(state, node) ? ' · 숨김' : ''}`;
   };
-  const head = [`지금 화면: ${describe(state)}`, '번호 이름 · 크기 x × y × z(mm) · 가운데 좌표(mm, 분해하기 전 자리)'];
+  const head = [`지금 화면: ${describe(state)}`, '번호 이름 · 크기 x × y × z(mm) · 가운데 좌표(mm, 분해하거나 옮기기 전 자리)'];
 
   let rows, base = 0, folded = false;
   if (wanted) {
@@ -140,12 +146,12 @@ export function change(state, args) {
   }
   if (given(args.explode)) {
     if (!Number.isFinite(Number(args.explode))) throw new Error('explode는 0(조립)부터 1(끝까지 분해) 사이의 수예요');
-    next.amount = Math.min(Math.max(Number(args.explode), 0), 1);
+    Object.assign(next, spread(next, tree, { amount: Math.min(Math.max(Number(args.explode), 0), 1) }));
   }
   if (given(args.upright)) next.up = Boolean(args.upright);
   if (given(args.explode_axis)) {
     if (args.explode_axis !== 'auto' && !Object.hasOwn(ways, args.explode_axis)) throw new Error(`explode_axis는 auto, ${Object.keys(ways).join(', ')} 가운데 하나예요`);
-    next.axis = args.explode_axis === 'auto' ? null : axisOf(next, args.explode_axis);
+    Object.assign(next, spread(next, tree, { axis: args.explode_axis === 'auto' ? null : axisOf(next, args.explode_axis) }));
   }
   if (visible(next, tree.parts).length === 0) throw new Error('모두 숨기면 보여 줄 것이 없어요');
   if (direction || !args.reset) next.look = direction ? { direction } : {};

@@ -45,7 +45,7 @@ internal static class ModelTools
                 ["only"] = Of("string", "이것만 또렷하게 보고 나머지는 흐리게. 빈 글이면 풀기"),
                 ["near"] = Of("string", "이것이 화면에 꽉 차게 가까이. 빈 글이면 풀기"),
                 ["select"] = Of("string", "강조색으로 짚어 줄 부품. 빈 글이면 풀기"),
-                ["explode"] = Of("number", "분해 정도: 0 조립, 1 끝까지"),
+                ["explode"] = Of("number", "전체를 분해하는 정도: 0 조립, 1 끝까지"),
                 ["explode_axis"] = Choice("벌리는 방향. auto는 모델에 맞는 축(세워 보면 위아래도 세운 모습 기준)", "auto", "front-back", "up-down", "left-right"),
                 ["upright"] = Of("boolean", "누워 보이는 모델을 세울지"),
                 ["reset"] = Of("boolean", "먼저 처음 열었을 때로 되돌리고 나머지를 적용"),

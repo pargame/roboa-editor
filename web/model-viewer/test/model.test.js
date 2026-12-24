@@ -5,12 +5,12 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { change, describe, find, report } from '../src/ask.js';
 import { assemble, engineLayout } from '../src/assembly.js';
-import { reachOf, sizeOf, union } from '../src/box.js';
-import { exploded, explosion, usualAxis } from '../src/explode.js';
+import { reachOf, shift, sizeOf, union } from '../src/box.js';
+import { explosion, usualAxis } from '../src/explode.js';
 import { between, directionOf, follow, headingOf } from '../src/glide.js';
 import { readLayout } from '../src/layout.js';
 import { boxOf, geometry, toUtf8 } from '../src/model.js';
-import { countOf, focus, opened, show, subject } from '../src/state.js';
+import { countOf, focus, isAway, move, opened, putBack, show, spread, spreadOf, subject, target } from '../src/state.js';
 import { scan, split } from '../src/step.js';
 import { placeMeshes } from '../src/structure.js';
 
@@ -143,7 +143,6 @@ test('분해하면 함체는 두고 속의 부품을 열린 쪽으로 멀리 있
   assert.ok(moves.slice(1, 4).every(([x, y, z]) => x === 0 && y === 0 && z > 0));
   assert.ok(moves[1][2] < moves[2][2] && moves[2][2] < moves[3][2]);
   assert.ok(moves[4][0] > 0 && moves[4][2] === 0);
-  assert.deepEqual(exploded(parts[3].box, moves[3], 0), parts[3].box);
 });
 
 test('담은 부품이 적어도 가장 큰 함체면 막힌 쪽을 뚫지 않는다', () => {
@@ -169,7 +168,7 @@ test('함체를 둘러싼 나사들이나 더 큰 받침대가 있어도 함체�
 test('끝까지 벌리면 얇게 겹친 부품 사이도 저마다 벌어진다', () => {
   // 얇은 판 넷이 쌓여 있고 멀리 떨어진 부품이 하나 있다
   const parts = bodies([[0, 0, 0, 100, 100, 5]], [[10, 10, 5, 90, 90, 6]], [[10, 10, 6, 90, 90, 7]], [[10, 10, 7, 90, 90, 8]], [[40, 40, 300, 60, 60, 310]]);
-  const moves = explosion(parts), at = parts.map(({ box }, i) => exploded(box, moves[i], 1));
+  const moves = explosion(parts), at = parts.map(({ box }, i) => shift(box, moves[i]));
   for (let i = 1; i < at.length; i++) assert.ok(at[i][2] - at[i - 1][5] > 10, `${i}번째 틈 ${at[i][2] - at[i - 1][5]}`);
 });
 
@@ -222,6 +221,30 @@ test('시점은 보이는 것만 담고 하나만 보면 그것만 담는다', (
   assert.deepEqual(subject({ ...hidden, ...focus(hidden, first) }), first.parts);
 });
 
+test('고른 묶음만 벌리고 옮기며 제자리로 되돌린다', () => {
+  const model = open(sample('as1-oc-214.stp')), start = opened(model), [first] = model.tree.children;
+  const inside = new Set(first.parts), picked = { ...start, selection: first };
+  assert.equal(target(picked), first);
+  const apart = { ...picked, ...spread(picked, first, { amount: 0.5, axis: 2 }) };
+  assert.equal(spreadOf(apart, model.tree).amount, 0);
+  const away = { ...apart, ...move(apart, first, [1, 0, 0]) }, further = { ...away, ...move(away, first, [2, 0, 5]) };
+  assert.ok(further.moved.every((v, i) => String(v) === (inside.has(i) ? '3,0,5' : '0,0,0')));
+  assert.match(describe(further), /분해 0% · 따로 분해한 것 #2 rod-assembly 50%\(위아래\) · 옮긴 것 #2 rod-assembly\(3, 0, 5\)/);
+  assert.ok(isAway(further, first) && !isAway(further, model.tree.children[1]));
+  assert.ok(!isAway({ ...further, ...putBack(further, first) }, model.tree));
+  assert.ok(start.moved.flat().every((v) => v === 0));
+  // 부품 하나는 벌릴 것이 없으므로 전체를 벌린다
+  const single = model.tree.children.find((node) => node.children.length === 0);
+  assert.equal(target({ ...start, selection: single }), model.tree);
+});
+
+test('묶음만 벌리면 그 안의 부품끼리 견주어 벌린다', () => {
+  const parts = bodies([[0, 0, 0, 1000, 1000, 5]], [[0, 0, 100, 10, 10, 101]], [[0, 0, 101, 10, 10, 102]]);
+  const moves = explosion(parts.slice(1));
+  assert.deepEqual(moves[0], [0, 0, 0]);
+  assert.ok(moves[1][2] > 0 && moves[1][2] < 100);
+});
+
 test('AI에게 부품을 번호와 이름으로 알려 주고 시킨 대로 화면을 바꾼다', () => {
   const model = open(sample('as1-oc-214.stp')), start = opened(model), boxOf = (n) => model.parts[n].box;
   const text = report(start, {}, boxOf);
@@ -232,10 +255,10 @@ test('AI에게 부품을 번호와 이름으로 알려 주고 시킨 대로 화�
   assert.equal(report(start, { find: 'plate' }, boxOf).split('\n').length, 3);
 
   const next = change(start, { hide: ['bolt', '#2'], explode: 2, direction: 'top' });
-  assert.deepEqual([countOf(next, subject(next)), next.amount, next.look.direction[2]], [9, 1, 1]);
+  assert.deepEqual([countOf(next, subject(next)), spreadOf(next, model.tree).amount, next.look.direction[2]], [9, 1, 1]);
   assert.match(describe(next), /보이는 부품 9\/18개 · 숨긴 것 #2 rod-assembly.*분해 100%/);
-  assert.equal(change(start, { explode_axis: 'up-down' }).axis, 2);
-  assert.equal(change(start, { explode_axis: 'up-down', upright: true }).axis, 1);
+  assert.equal(spreadOf(change(start, { explode_axis: 'up-down' }), model.tree).axis, 2);
+  assert.equal(spreadOf(change(start, { explode_axis: 'up-down', upright: true }), model.tree).axis, 1);
   assert.throws(() => change(start, { explode_axis: 'z' }), /explode_axis/);
   assert.equal(change(next, { only: 'plate' }).focus.name, 'plate');
   assert.equal(change(next, { reset: true }).hidden.size, 0);

@@ -1,22 +1,27 @@
 // 부품을 three.js로 그린다. 바뀐 것이 있을 때만 그린다.
 import {
   BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh,
-  MeshStandardMaterial, NeutralToneMapping, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
+  MeshStandardMaterial, NeutralToneMapping, Object3D, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { centerOf } from './box.js';
+import { centerOf, reachOf, shift, union } from './box.js';
 import { calm, createCamera } from './camera.js';
-import { exploded, explosion, moveAt, usualAxis } from './explode.js';
+import { explosion, usualAxis } from './explode.js';
 import { follow } from './glide.js';
 
 // 이만큼 안에서 눌렀다 떼면 돌린 것이 아니라 고른 것으로 본다.
 const CLICK_SLOP = 5;
-// 부품이 분해 막대를, 벌리는 축을, 모델이 세우기를, 나머지가 흐려지는 정도가 뒤따르는 늦음(ms).
-const LAG = { amount: 110, turn: 150, tilt: 150, ghost: 90 };
+// 부품이 옮겨 갈 자리를, 모델이 세우기를, 나머지가 흐려지는 정도가 뒤따르는 늦음(ms).
+const LAG = { place: 110, tilt: 150, ghost: 90 };
+// 옮겨 갈 자리까지 이만큼 남으면 닿은 것으로 본다(모델 크기에 대한 비율).
+const CLOSE = 1e-4;
+// 화살표가 앞뒤로 차지하는 깊이(카메라와의 거리에 대한 비율)
+const ARROW_DEPTH = 0.1;
 // 하나만 볼 때 나머지 부품의 진하기
 const GHOST = 0.05;
 
-export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
+export function createStage(canvas, { onPick, onFocus, onHover, onTurn, onMove }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = NeutralToneMapping;
@@ -42,13 +47,15 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
 
   let root = null;
   let parts = [];
-  // 지금 벌리는 거리. 축을 바꾸면 앞의 거리(from)에서 새 거리(to)로 turn만큼 옮겨 간다.
-  let moves = [];
-  let turning = { from: [], to: [] };
-  let axis = null;
+  // 묶음마다 축에 따라 끝까지 벌렸을 때 부품이 옮겨 갈 거리와, 맞는 축. 부품의 크기가 바뀌면 비운다.
+  let layouts = new Map();
+  // 제자리에서 지금 떨어진 거리(offsets)가 떨어질 거리(places)를 뒤따른다. moving은 아직 닿지 않았는지다.
+  let offsets = [];
+  let places = [];
+  let moving = false;
   let shown = [];
   // 지금 값과 뒤따르는 목표
-  const now = { amount: 0, turn: 1, tilt: 0, ghost: GHOST };
+  const now = { tilt: 0, ghost: GHOST };
   const goal = { ...now };
 
   let queued = false;
@@ -62,19 +69,38 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     });
   }
 
+  const boxAt = (i) => shift(parts[i].box, offsets[i]);
   const cornersOf = (numbers) => numbers.flatMap((i) => {
-    const box = exploded(parts[i].box, moves[i], now.amount);
+    const box = boxAt(i);
     return [0, 1, 2, 3, 4, 5, 6, 7].map((c) => new Vector3(box[c & 1 ? 3 : 0], box[c & 2 ? 4 : 1], box[c & 4 ? 5 : 2]).applyQuaternion(root.quaternion));
   });
   const eye = createCamera(canvas, { cornersOf, pointAt, redraw });
 
+  // 고른 것(grip)의 가운데에 뜨는 화살표. 모델의 축 하나를 따라 당기면 움직인 만큼 onMove로 알린다.
+  const arrows = new TransformControls(eye.camera, canvas);
+  Object.assign(arrows, { space: 'local', showXY: false, showYZ: false, showXZ: false });
+  scene.add(arrows.getHelper());
+  const handle = new Object3D(), held = new Vector3();
+  let grip = [];
+  arrows.addEventListener('change', redraw);
+  arrows.addEventListener('dragging-changed', ({ value }) => {
+    eye.controls.enabled = !value;
+    held.copy(handle.position);
+  });
+  arrows.addEventListener('objectChange', () => {
+    const step = handle.position.clone().sub(held).toArray();
+    held.copy(handle.position);
+    onMove(step);
+  });
+
   let last = null;
   function advance(time) {
     const late = Object.keys(goal).filter((key) => now[key] !== goal[key]);
-    if (late.length > 0) {
+    if (late.length > 0 || moving) {
       const elapsed = last === null ? 0 : time - last;
       eye.follow(() => {
         for (const key of late) now[key] = calm.matches ? goal[key] : follow(now[key], goal[key], elapsed, LAG[key]);
+        if (moving) approach(calm.matches ? 0 : Math.exp(-elapsed / LAG.place));
         arrange();
       });
       last = time;
@@ -83,14 +109,26 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     eye.advance(time);
   }
 
-  /** 지금 값대로 부품을 벌리고 모델을 세우고 나머지를 흐린다. */
+  /** 옮겨 갈 자리까지 남은 거리를 rest배로 줄인다. 모든 부품이 같은 비율로 가므로 놓인 순서가 바뀌지 않는다. */
+  function approach(rest) {
+    let farthest = 0;
+    offsets = offsets.map((offset, i) => offset.map((v, k) => {
+      const left = (v - places[i][k]) * rest;
+      farthest = Math.max(farthest, Math.abs(left));
+      return places[i][k] + left;
+    }));
+    if (farthest > reachOf(union(parts.map(({ box }) => box))) * CLOSE) return;
+    offsets = places;
+    moving = false;
+  }
+
+  /** 지금 값대로 부품을 옮기고 모델을 세우고 나머지를 흐린다. */
   function arrange() {
     if (!root) return;
     root.rotation.x = now.tilt;
     root.updateMatrixWorld();
-    const { from, to } = turning;
-    moves = now.turn === 1 ? to : to.map((move, i) => move.map((v, k) => from[i][k] + (v - from[i][k]) * now.turn));
-    parts.forEach(({ holder }, i) => holder.position.set(...moveAt(moves[i], now.amount)));
+    parts.forEach(({ holder }, i) => holder.position.set(...offsets[i]));
+    if (grip.length > 0 && !arrows.dragging) handle.position.set(...centerOf(union(grip.map(boxAt))));
     looks.ghost.face.opacity = now.ghost;
   }
 
@@ -105,6 +143,11 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
         near = Math.min(near, depth);
         far = Math.max(far, depth);
       }
+      if (grip.length > 0) {
+        const depth = handle.getWorldPosition(new Vector3()).sub(camera.position).dot(forward);
+        near = Math.min(near, depth * (1 - ARROW_DEPTH));
+        far = Math.max(far, depth * (1 + ARROW_DEPTH));
+      }
       camera.far = Math.max(far * 1.02, 0.01);
       camera.near = Math.max(near * 0.98, camera.far / 5000);
       camera.updateProjectionMatrix();
@@ -118,39 +161,45 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     onTurn([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => new Vector3(...v).applyQuaternion(seen).toArray()));
   }
 
-  /** 새 모델. 부품의 자리만 있고 형상은 add로 하나씩 들어온다. measure처럼 벌리는 축을 돌려준다. */
+  /** 새 모델. 부품의 자리만 있고 형상은 add로 하나씩 들어온다. measure와 같은 것을 돌려준다. */
   function open(model) {
+    grip = [];
+    arrows.detach();
     if (root) {
       scene.remove(root);
       root.traverse((o) => o.geometry?.dispose());
     }
     root = new Group();
+    root.add(handle);
     parts = model.parts.map((part) => {
       // 벌리는 거리는 모델의 좌표로 재므로 자리보다 바깥에 둔다.
       const holder = new Group();
       root.add(holder);
       return { ...part, holder, mesh: null };
     });
-    Object.assign(now, { amount: 0, turn: 1, tilt: 0, ghost: GHOST });
-    axis = null;
+    Object.assign(now, { tilt: 0, ghost: GHOST });
     Object.assign(goal, now);
     scene.add(root);
-    moves = parts.map(() => [0, 0, 0]);
+    offsets = places = parts.map(() => [0, 0, 0]);
+    moving = false;
     return measure();
   }
 
-  /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 재고, 축을 고르지 않았을 때 벌리는 축을 돌려준다. */
+  /** 부품의 크기가 바뀌었을 때 벌릴 거리를 다시 재게 하고, 묶음에 맞는 벌리는 축을 알려 주는 함수(usual)를 돌려준다. 옮겨 갈 자리는 다음 paint에서 바뀐다. */
   function measure() {
-    turn(axis);
-    return usualAxis(parts);
+    layouts = new Map();
+    return { usual: (node) => layoutOf(node).usual ??= usualAxis(partsOf(node)) };
   }
 
-  function turn(next) {
-    axis = next;
-    turning = { from: moves, to: explosion(parts, axis) };
-    now.turn = 0;
-    goal.turn = 1;
-    redraw();
+  const partsOf = (node) => node.parts.map((n) => parts[n]);
+  function layoutOf(node) {
+    if (!layouts.has(node)) layouts.set(node, { usual: null, along: new Map() });
+    return layouts.get(node);
+  }
+  function movesOf(node, axis) {
+    const { along } = layoutOf(node);
+    if (!along.has(axis)) along.set(axis, explosion(partsOf(node), axis));
+    return along.get(axis);
   }
 
   function add({ position, normal, index, edges, colors }, placed) {
@@ -193,10 +242,30 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     // 서서히 흐려진다.
     if (ghost && !wasGhost) now.ghost = 1;
     wasGhost = ghost;
-    if (state.axis !== axis) turn(state.axis);
-    goal.amount = state.amount;
+    place(state);
+    // 전체를 골랐으면 옮길 까닭이 없다.
+    grip = chosen.size < parts.length ? shown.filter((i) => chosen.has(i)) : [];
+    if (grip.length === 0) arrows.detach();
+    else if (!arrows.object) arrows.attach(handle);
+    arrange();
     goal.tilt = state.up ? Math.PI / 2 : 0;
     redraw();
+  }
+
+  /** 부품마다 옮겨 갈 자리를 정한다. 전체와 묶음을 함께 벌리면 거리를 더한다. 화살표로 당기는 것은 포인터에 바로 붙어 간다. */
+  let placed = {};
+  function place({ spreads, moved }) {
+    if (placed.layouts === layouts && placed.spreads === spreads && placed.moved === moved) return;
+    placed = { layouts, spreads, moved };
+    places = moved.map((move) => [...move]);
+    for (const [node, { amount, axis }] of spreads) {
+      if (amount > 0) movesOf(node, axis).forEach((move, at) => move.forEach((v, k) => { places[node.parts[at]][k] += v * amount; }));
+    }
+    if (arrows.dragging) {
+      offsets = [...offsets];
+      for (const i of grip) offsets[i] = places[i];
+    }
+    moving = true;
   }
 
   const raycaster = new Raycaster();
@@ -223,7 +292,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     let nearest = { away: Infinity, middle: null };
     for (const i of shown) {
       if (parts[i].mesh && !solid.has(parts[i].mesh.material)) continue;
-      const middle = new Vector3(...centerOf(exploded(parts[i].box, moves[i], now.amount))).applyQuaternion(root.quaternion);
+      const middle = new Vector3(...centerOf(boxAt(i))).applyQuaternion(root.quaternion);
       if (middle.clone().sub(camera.position).dot(forward) <= 0) continue;
       const seen = middle.clone().project(camera);
       const away = Math.hypot((seen.x - (x * 2 - 1)) * camera.aspect, seen.y - (1 - y * 2));
@@ -238,7 +307,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     if (over === null) requestAnimationFrame(() => {
       const at = over;
       over = null;
-      if (at) onHover(at.buttons === 0 ? hit(at) : null, at);
+      if (at) onHover(at.buttons === 0 && !arrows.axis ? hit(at) : null, at);
     });
     over = e;
   }
@@ -249,20 +318,23 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
   });
 
   let down = null;
-  canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; });
+  canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 && !arrows.axis ? [e.clientX, e.clientY] : null; });
   canvas.addEventListener('pointerup', (e) => {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < CLICK_SLOP) onPick(hit(e));
     down = null;
   });
-  canvas.addEventListener('dblclick', (e) => onFocus(hit(e)));
+  canvas.addEventListener('dblclick', (e) => { if (!arrows.axis) onFocus(hit(e)); });
 
   /** 움직이던 것을 바로 끝내고, 지금 화면을 긴 변이 side픽셀인 JPEG로 뜬다. */
   function picture(side, background) {
     const { clientWidth, clientHeight } = canvas;
     if (clientWidth < 2 || clientHeight < 2) throw new Error('창이 접혀 있어서 그림을 뜰 수 없어요');
     Object.assign(now, goal);
+    approach(0);
     arrange();
     eye.finish();
+    // 화살표는 사람이 당기는 것이라 그림에는 넣지 않는다.
+    arrows.getHelper().visible = false;
     const usual = renderer.getPixelRatio();
     renderer.setPixelRatio(side / Math.max(clientWidth, clientHeight));
     draw();
@@ -272,6 +344,7 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
     pen.fillRect(0, 0, paper.width, paper.height);
     pen.drawImage(canvas, 0, 0);
     renderer.setPixelRatio(usual);
+    arrows.getHelper().visible = arrows.object !== undefined;
     draw();
     return { data: paper.toDataURL('image/jpeg', 0.9).split(',')[1], width: paper.width, height: paper.height };
   }
@@ -288,8 +361,10 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn }) {
       eye.resize(width, height, head, foot);
       if (root) draw();
     },
-    setAccent(color) {
-      for (const { face } of [looks.hovered, looks.picked]) face.emissive = new Color(color);
+    /** 고른 부품의 강조색과 화살표에 쓸 축마다의 색. */
+    setColors(accent, axes) {
+      for (const { face } of [looks.hovered, looks.picked]) face.emissive = new Color(accent);
+      arrows.setColors(...axes, accent);
       redraw();
     },
   };

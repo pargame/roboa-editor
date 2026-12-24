@@ -7,6 +7,9 @@
   --app-text: #f3f3f5;
   --app-text-secondary: #b0b0b9;
   --app-accent: #4cc2ff;
+  --axis-x: #d9434e;
+  --axis-y: #4d9a2a;
+  --axis-z: #3b82d6;
   --hover: color-mix(in srgb, var(--app-text) 8%, transparent);
   --on: color-mix(in srgb, var(--app-accent) 24%, transparent);
   --panel: color-mix(in srgb, var(--app-menu) 88%, transparent);
@@ -146,10 +149,10 @@ canvas { position: absolute; inset: 0; display: block; outline: 0; touch-action:
 #gizmo circle { fill: var(--axis); }
 #gizmo text { fill: #fff; font-size: 10px; font-weight: 700; }
 #gizmo .ball:hover circle { stroke: var(--app-text); stroke-width: 1.5; }
-.axis-x { --axis: #d9434e; }
-.axis-y { --axis: #4d9a2a; }
-.axis-z { --axis: #3b82d6; }
-#explode { min-width: 74px; }
+.axis-x { --axis: var(--axis-x); }
+.axis-y { --axis: var(--axis-y); }
+.axis-z { --axis: var(--axis-z); }
+#explode { min-width: 88px; }
 #amount { width: 130px; min-width: 60px; margin-inline-end: 6px; accent-color: var(--app-accent); }
 #progress { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
 #progress i { display: block; height: 3px; width: 0; border-radius: 0 2px 2px 0; background: var(--app-accent); transition: width .15s; }

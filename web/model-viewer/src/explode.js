@@ -1,6 +1,6 @@
 // 분해할 때 부품마다 옮겨 갈 거리. 기준 부품은 제자리에 두고, 나머지는 기준점에서 떨어진 거리에 비례해 벌리되, 앞뒤로 겹쳐 있던 부품 사이는 적어도 GAP(작은 부품은 제 크기)만큼 떨어지게 한다.
 // 먼 부품은 가까운 부품보다 덜 가지 않으므로 얼마나 벌리든 놓인 순서가 바뀌지 않는다.
-import { centerOf, reachOf, shift, sizeOf, union } from './box.js';
+import { centerOf, reachOf, sizeOf, union } from './box.js';
 
 // 가장 먼 부품과 기준점 사이를 더 벌릴 거리(기준 부품의 크기에 대한 비율)
 const SPREAD = 2.4;
@@ -13,20 +13,18 @@ const AXES = [0, 1, 2];
 /** 부품의 { leaf, box, center }로 부품마다 끝까지 벌렸을 때 옮길 거리를 정한다. center는 겉면의 무게중심이고 없으면 상자의 가운데를 쓴다. 덩어리가 여럿이면 큰 덩어리일수록 무겁게 평균한다. along(0·1·2)을 주면 모두 그 축으로만 벌린다. */
 export function explosion(parts, along = null) {
   const pieces = piecesOf(parts);
-  if (pieces.length > 1) spread(pieces, along);
-  return parts.map((part) => pieces[part.leaf].move);
+  if (pieces.size > 1) spread([...pieces.values()], along);
+  return parts.map((part) => pieces.get(part.leaf).move);
 }
 
 /** 축을 고르지 않았을 때 벌리는 축. */
-export const usualAxis = (parts) => reference(piecesOf(parts)).axis;
+export const usualAxis = (parts) => reference([...piecesOf(parts).values()]).axis;
 
 function piecesOf(parts) {
-  const bodies = [];
-  parts.forEach((part) => (bodies[part.leaf] ??= []).push(part));
-  return bodies.map((all) => {
+  return new Map([...Map.groupBy(parts, (part) => part.leaf)].map(([leaf, all]) => {
     const box = union(all.map((p) => p.box));
-    return { box, middle: centerOf(box), center: balanceOf(all), single: all.length === 1, move: [0, 0, 0] };
-  });
+    return [leaf, { box, middle: centerOf(box), center: balanceOf(all), single: all.length === 1, move: [0, 0, 0] }];
+  }));
 }
 
 function balanceOf(all) {
@@ -119,6 +117,3 @@ function sideOf({ box, center }, base, axis) {
   // 벽에 걸친 부품은 무게중심이 안쪽에 있어도 바깥으로 뺀다.
   return best && [best.k, best.sign * Math.max(best.distance, 1e-3)];
 }
-
-export const moveAt = (move, amount) => move.map((v) => v * amount);
-export const exploded = (box, move, amount) => shift(box, moveAt(move, amount));
