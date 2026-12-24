@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClosedXML.Excel;
 using RoboaEditor.App;
+using RoboaEditor.Core;
 using RoboaEditor.Plugin.Documents;
 using RoboaEditor.Plugin.Excel;
 
@@ -26,6 +27,7 @@ public static class ZoomTests
         public string Status => ((TextBlock)pane.FindName("StatusText")).Text;
         public double Zoom => PageHost.RenderTransform.Value.M11;
         public int Page => (int)typeof(ViewerPane).GetField("_page", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(pane)!;
+        public string? CurrentFile => (string?)typeof(ViewerPane).GetProperty("CurrentFile", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)!.GetValue(pane);
         public int RenderedWidth => ((BitmapSource)((Image)pane.FindName("ImageView")).Source).PixelWidth;
 
         public void Wheel(int delta, bool ctrl = false)
@@ -61,29 +63,31 @@ public static class ZoomTests
         write(path);
         try
         {
-            UiThread.Run(() =>
-            {
-                var pane = new ViewerPane(new PluginHost(), null);
-                // 보이지 않는 창. 키 처리와 마우스 자리 계산에 화면 출처가 있어야 한다.
-                using var source = new HwndSource(new HwndSourceParameters("zoom-test") { Width = 1000, Height = 700, WindowStyle = 0 })
-                {
-                    RootVisual = pane,
-                };
-                pane.Measure(new Size(1000, 700));
-                pane.Arrange(new Rect(0, 0, 1000, 700));
-                var opening = open(pane, path);
-                var screen = new Screen(pane);
-                screen.Until(() => opening.IsCompleted);
-                opening.GetAwaiter().GetResult();
-                pane.UpdateLayout();
-                work(screen);
-            });
+            Show(new PluginHost(), pane => open(pane, path), work);
         }
         finally
         {
             File.Delete(path);
         }
     }
+
+    private static void Show(PluginHost plugins, Func<ViewerPane, Task> open, Action<Screen> work) => UiThread.Run(() =>
+    {
+        var pane = new ViewerPane(plugins, null);
+        // 보이지 않는 창. 키 처리와 마우스 자리 계산에 화면 출처가 있어야 한다.
+        using var source = new HwndSource(new HwndSourceParameters("zoom-test") { Width = 1000, Height = 700, WindowStyle = 0 })
+        {
+            RootVisual = pane,
+        };
+        pane.Measure(new Size(1000, 700));
+        pane.Arrange(new Rect(0, 0, 1000, 700));
+        var opening = open(pane);
+        var screen = new Screen(pane);
+        screen.Until(() => opening.IsCompleted);
+        opening.GetAwaiter().GetResult();
+        pane.UpdateLayout();
+        work(screen);
+    });
 
     private static Task Invoke(ViewerPane pane, string method, params object[] arguments) =>
         (Task)typeof(ViewerPane).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(pane, arguments)!;
@@ -128,6 +132,52 @@ public static class ZoomTests
         screen.Wheel(120);
         Check.Equal(0, screen.Page);
     });
+
+    public sealed class BlankImages : IImageDecoder
+    {
+        public string Name => "빈 사진";
+        public IReadOnlyCollection<string> Extensions => [".png"];
+
+        public ImageSource Decode(string path)
+        {
+            var image = BitmapSource.Create(2000, 1500, 96, 96, PixelFormats.Gray8, null, new byte[2000 * 1500], 2000);
+            image.Freeze();
+            return image;
+        }
+    }
+
+    public static void 사진은_휠로_다른_파일로_넘어가지_않고_화살표로만_넘어간다()
+    {
+        var folder = Directory.CreateTempSubdirectory("roboa-wheel-").FullName;
+        try
+        {
+            var files = Enumerable.Range(1, 3).Select(i => Path.Combine(folder, $"{i}.png")).ToArray();
+            foreach (var file in files) File.WriteAllBytes(file, []);
+            Show(PluginHost.Create(new PluginHost.Found([typeof(BlankImages)], [])), pane => Invoke(pane, "OpenAsync", files[1]), screen =>
+            {
+                var next = (Button)screen.Pane.FindName("NextFileButton");
+                screen.Until(() => next.IsEnabled);
+                screen.Wheel(-120);
+                screen.Wheel(120);
+                screen.Wheel(120);
+                Check.Equal(files[1], screen.CurrentFile);
+                screen.Wheel(120, ctrl: true);
+                Check.True(screen.Zoom > 1.2, "Ctrl+휠로 커지지 않았어요");
+                var top = screen.PageHost.RenderTransform.Value.OffsetY;
+                for (var i = 0; i < 20; i++) screen.Wheel(-120);
+                Check.True(screen.PageHost.RenderTransform.Value.OffsetY < top, "확대한 사진이 휠로 내려가지 않았어요");
+                Check.Equal(files[1], screen.CurrentFile);
+                screen.Pane.PressKey(Key.Right);
+                screen.Until(() => screen.CurrentFile == files[2]);
+                screen.Pane.PressKey(Key.Left);
+                screen.Until(() => screen.CurrentFile == files[1]);
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 
     public static void 표는_Ctrl_휠로_키우고_Ctrl_더하기는_행_추가로_남긴다() => On(".xlsx",
         path =>

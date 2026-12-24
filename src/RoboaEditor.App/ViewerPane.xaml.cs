@@ -806,10 +806,9 @@ public partial class ViewerPane : UserControl
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
     {
-        if (PhotoMode) return;
-        if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
+        // 휠로는 다른 파일로 넘어가지 않는다. 보던 파일 안에서만 움직인다.
         // 글 옆 빈 곳에서 굴린 휠은 스크롤 칸이 받지 않아 여기로 온다.
-        else if (Reading) ReadingScroll?.ScrollToVerticalOffset(ReadingScroll.VerticalOffset - e.Delta);
+        if (Reading) ReadingScroll?.ScrollToVerticalOffset(ReadingScroll.VerticalOffset - e.Delta);
         else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 
