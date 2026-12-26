@@ -21,12 +21,16 @@ internal static class NativeMethods
     public static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
 
     /// <summary>방금 사용자가 켠 이 프로세스가 가진, 창을 앞으로 올릴 권한을 다른 프로세스도 쓰게 한다.</summary>
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);
 
+    public const int WmNcCalcSize = 0x0083;
     public const int WmNcHitTest = 0x0084;
     public const int WmNcMouseMove = 0x00A0;
     public const int WmNcLButtonDown = 0x00A1;
@@ -115,6 +119,19 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect value, int size);
+
+    /// <summary>투명한 크기 조절 테두리를 뺀, 눈에 보이는 창의 자리. 읽지 못하면 창 전체의 자리다.</summary>
+    public static bool GetVisibleRect(IntPtr hwnd, out Rect rect)
+    {
+        const int extendedFrameBounds = 9;
+        return DwmGetWindowAttribute(hwnd, extendedFrameBounds, out rect, Marshal.SizeOf<Rect>()) == 0 || GetWindowRect(hwnd, out rect);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+    public static extern IntPtr DefWindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
@@ -198,6 +215,13 @@ internal static class NativeMethods
     {
         const uint noZOrder = 0x0004, noActivate = 0x0010;
         SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, noZOrder | noActivate);
+    }
+
+    /// <summary>창의 자리는 그대로 두고 테두리와 내용의 경계만 다시 정하게 한다.</summary>
+    public static void RefreshFrame(IntPtr hwnd)
+    {
+        const uint noSize = 0x0001, noMove = 0x0002, noZOrder = 0x0004, noActivate = 0x0010, frameChanged = 0x0020;
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, noSize | noMove | noZOrder | noActivate | frameChanged);
     }
 
     /// <summary>크기와 겹침 순서는 그대로 두고 창 자리만 옮긴다.</summary>

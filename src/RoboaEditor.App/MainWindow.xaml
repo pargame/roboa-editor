@@ -7,9 +7,10 @@
         SourceInitialized="OnSourceInitialized" Activated="OnActivated" PreviewKeyDown="OnKeyDown"
         DragOver="OnDragOver" Drop="OnDrop" Closing="OnClosing" StateChanged="OnStateChanged">
     <!-- 제목 줄을 앱이 그린다. 탭 줄이 곧 제목 줄이고, 탭·단추가 없는 빈 곳을 끌면 창이 움직인다.
-         아래 1픽셀만 유리 영역으로 남겨 Windows가 창 그림자를 그리게 한다. -->
+         아래 1픽셀만 유리 영역으로 남겨 Windows가 창 그림자를 그리게 한다.
+         왼쪽·오른쪽·아래의 크기 조절 테두리는 내용 바깥에 있다(MainWindow.xaml.cs의 KeepSideFrames). -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+        <WindowChrome CaptionHeight="38" ResizeBorderThickness="8,6,8,8" GlassFrameThickness="0,0,0,1"
                       CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Grid x:Name="Root">

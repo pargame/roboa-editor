@@ -112,7 +112,7 @@ public partial class MainWindow
     private int SpaceOnRight()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (WindowState != WindowState.Normal || NativeMethods.WorkAreaOf(hwnd) is not { } work || !NativeMethods.GetWindowRect(hwnd, out var rect)) return 0;
+        if (WindowState != WindowState.Normal || NativeMethods.WorkAreaOf(hwnd) is not { } work || !NativeMethods.GetVisibleRect(hwnd, out var rect)) return 0;
         return Math.Max(0, work.Right - rect.Right);
     }
 

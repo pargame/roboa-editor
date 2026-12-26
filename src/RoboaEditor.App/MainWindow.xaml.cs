@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -319,14 +320,9 @@ public partial class MainWindow : Window
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
 
-    /// <summary>
-    /// 앱이 그린 제목 줄은 최대화하면 창 테두리만큼 화면 밖으로 밀려나므로 그만큼 안으로 들인다.
-    /// 전체 화면은 Windows 기본 테두리로 돌아가 있으므로 들이지 않는다.
-    /// </summary>
     private void OnStateChanged(object? sender, EventArgs e)
     {
         var maximized = WindowState == WindowState.Maximized;
-        Root.Margin = maximized && !_fullscreen ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         MaxButton.Content = maximized ? RestoreGlyph : MaximizeGlyph;
         MaxButton.ToolTip = maximized ? "이전 크기로" : "최대화";
         SettleChatWidth();
@@ -496,6 +492,7 @@ public partial class MainWindow : Window
             _fullscreen = false;
             WindowStyle = WindowStyle.SingleBorderWindow;
             if (_chrome is not null) WindowChrome.SetWindowChrome(this, _chrome);
+            HookCaption();
             WindowState = _restoreState;
         }
         OnStateChanged(this, EventArgs.Empty);
@@ -583,11 +580,26 @@ public partial class MainWindow : Window
     {
         Themes.ApplyTitleBar(this);
         var hwnd = new WindowInteropHelper(this).Handle;
-        HwndSource.FromHwnd(hwnd)?.AddHook(CaptionHook);
         // 띄울 모니터의 작업 영역에 맞춰 처음 연 파일의 종류에 맞는 크기를 정하고, 그 모니터 가운데에 띄운다.
         if (OpenedAt is { } at) NativeMethods.CenterOnMonitor(hwnd, at, work => SizeOn(work, _shape));
         MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        HookCaption();
+    }
+
+    /// <summary>나중에 붙인 처리기가 먼저 불리므로, WindowChrome이 제 처리기를 붙인 뒤마다 불러 CaptionHook을 앞세운다.</summary>
+    private void HookCaption()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (HwndSource.FromHwnd(hwnd) is not { } source) return;
+        source.RemoveHook(CaptionHook);
+        source.AddHook(CaptionHook);
+        NativeMethods.RefreshFrame(hwnd);
     }
 
     /// <summary>
@@ -598,6 +610,9 @@ public partial class MainWindow : Window
     {
         switch (message)
         {
+            case NativeMethods.WmNcCalcSize when wParam != IntPtr.Zero && !_fullscreen:
+                handled = true;
+                return KeepSideFrames(hwnd, wParam, lParam);
             case NativeMethods.WmNcHitTest when OverMaxButton(lParam):
                 handled = true;
                 return NativeMethods.HtMaxButton;
@@ -620,6 +635,21 @@ public partial class MainWindow : Window
                 break;
         }
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// 제목 줄 자리만 앱이 쓰고 왼쪽·오른쪽·아래는 Windows의 투명한 크기 조절 테두리를 내용 바깥에 그대로 둔다.
+    /// 테두리가 내용 안쪽에 있으면 웹 편집기나 동영상처럼 따로 창을 가진 화면이 덮어서 너비를 끌어 바꿀 수 없다.
+    /// 최대화하면 테두리만큼 화면 밖으로 밀려나므로 위쪽도 그만큼 들인다.
+    /// </summary>
+    private static IntPtr KeepSideFrames(IntPtr hwnd, IntPtr wParam, IntPtr lParam)
+    {
+        var window = Marshal.PtrToStructure<NativeMethods.Rect>(lParam);
+        var result = NativeMethods.DefWindowProc(hwnd, NativeMethods.WmNcCalcSize, wParam, lParam);
+        var client = Marshal.PtrToStructure<NativeMethods.Rect>(lParam);
+        client.Top = window.Top + (NativeMethods.IsZoomed(hwnd) ? client.Left - window.Left : 0);
+        Marshal.StructureToPtr(client, lParam, false);
+        return result;
     }
 
     private bool OverMaxButton(IntPtr lParam)

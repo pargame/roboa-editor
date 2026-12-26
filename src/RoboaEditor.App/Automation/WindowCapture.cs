@@ -40,6 +40,16 @@ internal static class WindowCapture
         return windows.OrderByDescending(w => w.Width * w.Height).Select(w => Capture(w.Handle, w.Width, w.Height)).OfType<string>().ToList();
     }
 
+    /// <summary>창 둘레의 투명한 크기 조절 테두리는 검게 떠지므로 잘라 낸다.</summary>
+    private static Gdi.Bitmap WithoutFrame(IntPtr hwnd, Gdi.Bitmap bitmap)
+    {
+        var whole = new Gdi.Rectangle(0, 0, bitmap.Width, bitmap.Height);
+        var area = whole;
+        if (NativeMethods.GetWindowRect(hwnd, out var window) && NativeMethods.GetVisibleRect(hwnd, out var seen))
+            area.Intersect(Gdi.Rectangle.FromLTRB(seen.Left - window.Left, seen.Top - window.Top, seen.Right - window.Left, seen.Bottom - window.Top));
+        return bitmap.Clone(area.IsEmpty ? whole : area, bitmap.PixelFormat);
+    }
+
     private static string? Capture(IntPtr hwnd, int width, int height)
     {
         using var bitmap = new Gdi.Bitmap(width, height, Gdi.Imaging.PixelFormat.Format32bppRgb);
@@ -55,8 +65,9 @@ internal static class WindowCapture
                 graphics.ReleaseHdc(hdc);
             }
         }
+        using var visible = WithoutFrame(hwnd, bitmap);
         using var stream = new MemoryStream();
-        bitmap.Save(stream, Gdi.Imaging.ImageFormat.Png);
+        visible.Save(stream, Gdi.Imaging.ImageFormat.Png);
         return Convert.ToBase64String(stream.ToArray());
     }
 }
