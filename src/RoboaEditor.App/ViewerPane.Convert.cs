@@ -1,8 +1,10 @@
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
+using RoboaEditor.App.Automation;
 using RoboaEditor.Core;
 
 namespace RoboaEditor.App;
@@ -75,6 +77,12 @@ public partial class ViewerPane
                 {
                     yield return new Separator();
                     yield return Item("PDF로 저장", () => SaveDocumentAsPdf(renderer, path));
+                }
+                // 글로 된 형식은 이미 글을 고르고 복사할 수 있다.
+                if (document is IReadableDocument && _textFormat is null && !_webActive)
+                {
+                    yield return new Separator();
+                    yield return Item("글만 텍스트로 저장", () => SaveDocumentText(renderer, path));
                 }
                 foreach (var converter in _plugins.FindConverters(extension))
                     yield return Item($"{converter.TargetName}로 저장", () => SaveConverted(converter, path));
@@ -219,6 +227,24 @@ public partial class ViewerPane
                 throw;
             }
             return $"저장했어요: {Path.GetFileName(output)}";
+        }, token));
+    }
+
+    private void SaveDocumentText(IDocumentRenderer renderer, string source)
+    {
+        if (AskSavePath(source, ".txt", "텍스트 문서") is not { } output) return;
+        _ = RunConversionAsync("글자를 읽는 중", "글을 읽지 못했어요", (progress, token) => Task.Run(() =>
+        {
+            using var document = (IReadableDocument)renderer.Open(source);
+            var text = new StringBuilder();
+            for (var i = 0; i < document.PageCount; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                text.Append(DocumentTools.PageText(i + 1, document.ReadPage(i)));
+                progress.Report((i + 1.0) / document.PageCount);
+            }
+            AtomicFile.Write(output, stream => stream.Write(new UTF8Encoding(false).GetBytes(text.ToString())));
+            return $"저장했어요: {Path.GetFileName(output)} · 틀린 글자가 있을 수 있어요";
         }, token));
     }
 

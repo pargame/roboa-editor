@@ -38,6 +38,27 @@ public static class DocumentToolsTests
         Check.True(TextEdits.Read(text, "a.txt", Json("""{"find":"셋"}""")).EndsWith("L3\t셋", StringComparison.Ordinal));
     }
 
+    private sealed class Pages(params string[] texts) : IReadableDocument
+    {
+        public int PageCount => texts.Length;
+        public System.Windows.Size GetPageSize(int index) => new(1, 1);
+        public System.Windows.Media.Imaging.BitmapSource RenderPage(int index, double scale) => throw new NotSupportedException();
+        public string ReadPage(int index) => texts[index];
+        public void Dispose() { }
+    }
+
+    public static void PDF는_쪽_번호로_읽고_이어_읽을_쪽을_알려_준다()
+    {
+        const string note = "(글자 인식이라 틀린 글자가 있을 수 있음)";
+        using var pages = new Pages("하나", "둘", "셋");
+        Check.Equal($"a.pdf · 3쪽 · 1~3쪽을 읽음{note}\n[1쪽]\n하나\n\n[2쪽]\n둘\n\n[3쪽]\n셋", DocumentTools.ReadPages(pages, "a.pdf", Json("{}")));
+        Check.Equal($"a.pdf · 3쪽 · 2~2쪽을 읽음{note} · 이어서 읽으려면 from=3\n[2쪽]\n둘", DocumentTools.ReadPages(pages, "a.pdf", Json("""{"from":2,"count":1}""")));
+        Check.True(DocumentTools.ReadPages(pages, "a.pdf", Json("""{"find":"셋"}""")).EndsWith("글이 든 쪽만\n[3쪽]\n셋", StringComparison.Ordinal));
+        Check.True(Refused(() => DocumentTools.ReadPages(pages, "a.pdf", Json("""{"from":4}"""))).Contains("1~3쪽", StringComparison.Ordinal));
+        using var longPages = new Pages(new string('가', DocumentTools.MaxChars), "둘");
+        Check.True(DocumentTools.ReadPages(longPages, "a.pdf", Json("{}")).Contains("from=2", StringComparison.Ordinal));
+    }
+
     public static void 텍스트의_고치기는_모두_고치기_전_줄_번호로_읽고_한_번에_적용한다()
     {
         var edited = EditText("하나\r\n둘\r\n셋", """

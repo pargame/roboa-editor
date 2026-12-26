@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using RoboaEditor.Core;
 using Windows.Data.Pdf;
+using Windows.Globalization;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
@@ -36,9 +40,16 @@ public sealed class PdfRenderer : IDocumentRenderer
 }
 
 /// <summary>PDF를 Windows PDF 엔진으로 열어 쪽마다 그린다.</summary>
-internal sealed class PdfPages(PdfDocument pdf) : IDocument
+internal sealed class PdfPages(PdfDocument pdf) : IReadableDocument
 {
+    // 글자를 알아볼 때 그리는 크기(긴 변, 픽셀). 이보다 작으면 작은 글씨를 자주 틀린다.
+    private const double ReadingPixels = 3000;
+
     private readonly object _gate = new();
+    private readonly ConcurrentDictionary<int, string> _texts = new();
+    private readonly Lazy<OcrEngine> _reader = new(() =>
+        OcrEngine.TryCreateFromLanguage(new Language("ko")) ?? OcrEngine.TryCreateFromUserProfileLanguages()
+        ?? throw new InvalidOperationException("이 PC의 Windows에 글자 인식 기능이 없어요. Windows 설정의 언어에서 한국어를 추가하면 돼요"));
 
     public static PdfPages Open(string path) => Load(() =>
     {
@@ -83,9 +94,28 @@ internal sealed class PdfPages(PdfDocument pdf) : IDocument
         }
     }
 
+    // Windows PDF 엔진은 그림만 주고 글은 주지 않아, 그린 쪽을 Windows 글자 인식으로 읽는다.
+    public string ReadPage(int index) => _texts.GetOrAdd(index, i =>
+    {
+        var size = GetPageSize(i);
+        using var stream = Render(i, Math.Min(ReadingPixels, OcrEngine.MaxImageDimension) / Math.Max(size.Width, size.Height));
+        var decoder = global::Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
+        using var bitmap = decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied).AsTask().GetAwaiter().GetResult();
+        return string.Join('\n', _reader.Value.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult().Lines.Select(line => line.Text));
+    });
+
     public BitmapSource RenderPage(int index, double scale)
     {
-        using var stream = new InMemoryRandomAccessStream();
+        using var stream = Render(index, scale);
+        var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(stream.AsStream(), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        var frame = decoder.Frames[0];
+        frame.Freeze();
+        return frame;
+    }
+
+    private InMemoryRandomAccessStream Render(int index, double scale)
+    {
+        var stream = new InMemoryRandomAccessStream();
         lock (_gate)
         {
             using var page = pdf.GetPage((uint)index);
@@ -98,10 +128,7 @@ internal sealed class PdfPages(PdfDocument pdf) : IDocument
             page.RenderToStreamAsync(stream, options).AsTask().GetAwaiter().GetResult();
         }
         stream.Seek(0);
-        var decoder = BitmapDecoder.Create(stream.AsStream(), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        var frame = decoder.Frames[0];
-        frame.Freeze();
-        return frame;
+        return stream;
     }
 
     public void Dispose()

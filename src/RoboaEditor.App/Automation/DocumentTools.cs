@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using RoboaEditor.Core;
 
 namespace RoboaEditor.App.Automation;
 
@@ -14,6 +15,12 @@ internal static class DocumentTools
     /// <summary>한 번에 돌려주는 문단·줄 수의 기본값.</summary>
     public const int DefaultCount = 200;
 
+    /// <summary>PDF를 한 번에 읽는 쪽 수의 기본값. 쪽마다 글자를 알아보느라 1~2초 걸린다.</summary>
+    public const int DefaultPages = 20;
+
+    /// <summary>도구가 기다려 주는 시간 안에 읽을 수 있는 쪽 수.</summary>
+    private const int MaxPages = 40;
+
     /// <summary>한 번에 돌려주는 글자 수가 이만큼을 넘으면 끊고, 이어서 읽을 자리를 알려 준다.</summary>
     public const int MaxChars = 40_000;
 
@@ -22,6 +29,7 @@ internal static class DocumentTools
         yield return AutomationTools.Tool("read_document",
             "보이는 탭의 문서 내용을 글로 읽습니다. 한글·Word 문서는 문단마다 ref(p3, 표 안은 p3.t1.r2c1.p1 등)와 글을, " +
             "텍스트·마크다운은 줄마다 ref(L3)와 글을, CSV·엑셀은 칸 값(수식은 '수식 ⇒ 결과')을 돌려줍니다. " +
+            $"PDF는 쪽마다 그림에서 글자를 알아보고 읽어 틀린 글자가 섞일 수 있고, from과 count는 쪽 번호와 쪽 수(기본 {DefaultPages}, 최대 {MaxPages})입니다. " +
             "긴 문서는 나눠서 주고 이어서 읽을 from(표는 range)을 알려 주며, find를 주면 그 글이 든 문단·칸만 줍니다.",
             new JsonObject
             {
@@ -158,6 +166,30 @@ internal static class DocumentTools
         }
         return $"{head}\n{body}".TrimEnd('\n');
     }
+
+    /// <summary>쪽마다 글자를 알아보며 읽는다. 글이 길거나 쪽이 많으면 끊고 이어서 읽을 쪽을 알려 준다.</summary>
+    public static string ReadPages(IReadableDocument document, string title, JsonElement args)
+    {
+        var total = document.PageCount;
+        var from = Number(args, "from") ?? 1;
+        if (from < 1 || from > total) throw new EditException($"from은 1~{total}쪽 안에서 적어 주세요");
+        var end = Math.Min(total, from + Math.Clamp(Number(args, "count") ?? DefaultPages, 1, MaxPages) - 1);
+        var find = Text(args, "find");
+        var body = new StringBuilder();
+        var page = from;
+        for (; page <= end && body.Length < MaxChars; page++)
+        {
+            var text = document.ReadPage(page - 1);
+            if (find is not null && !text.Contains(find, StringComparison.CurrentCultureIgnoreCase)) continue;
+            body.Append(PageText(page, text));
+        }
+        var head = new StringBuilder($"{title} · {total}쪽 · {from}~{page - 1}쪽을 읽음(글자 인식이라 틀린 글자가 있을 수 있음)");
+        if (find is not null) head.Append($" · \"{find}\" 글이 든 쪽만");
+        if (page <= total) head.Append($" · 이어서 읽으려면 from={page}");
+        return $"{head}\n{body}".TrimEnd('\n');
+    }
+
+    public static string PageText(int page, string text) => $"[{page}쪽]\n{text}\n\n";
 
     /// <summary>edit의 결과 { notes: [..], restructured }.</summary>
     public static string RenderEdit(JsonElement result, bool draft)

@@ -21,3 +21,10 @@ public interface IDocument : IDisposable
     /// <summary>쪽 크기에 scale을 곱한 픽셀 크기로 그려서 Freeze된 그림으로 돌려준다.</summary>
     BitmapSource RenderPage(int index, double scale);
 }
+
+/// <summary>쪽에 보이는 글을 읽어 줄 수 있는 문서.</summary>
+public interface IReadableDocument : IDocument
+{
+    /// <summary>쪽의 글을 줄마다 읽는다. 그림에서 글자를 알아본 것이라 틀린 글자가 섞일 수 있다.</summary>
+    string ReadPage(int index);
+}
