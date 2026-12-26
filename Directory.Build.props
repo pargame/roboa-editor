@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.50.1</Version>
+    <Version>1.51.0</Version>
     <Authors>pargame</Authors>
     <Company>pargame</Company>
     <!-- 실행 파일·설치 폴더·데이터 폴더의 이름과, 창 제목·시작 메뉴·Windows 앱 목록에 보이는 이름. 앱과 설치 프로그램이 함께 쓴다. -->
