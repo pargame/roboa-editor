@@ -44,7 +44,7 @@ public partial class ViewerPane
         _readingShown = reading;
         if (TextEditing) return;
         ShowTextPreview(reading);
-        if (!reading) _ = RenderPageAsync();
+        if (!reading) _ = ShowPagesAsync();
         else if (TextPreview.Document is null) RefreshTextPreview();
     }
 

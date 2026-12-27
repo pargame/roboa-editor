@@ -113,7 +113,7 @@ public partial class ViewerPane
         PageHost.Visibility = showEditor ? Visibility.Collapsed : Visibility.Visible;
         if (!showEditor) PageHost.Opacity = 1;
         // 편집기로 열었던 문서는 아직 쪽을 그리지 않았으므로 쪽 보기로 바꿀 때 그린다.
-        if (!showEditor && _kind == MediaKind.Document && ImageView.Source is null) _ = RenderPageAsync();
+        if (!showEditor && _kind == MediaKind.Document && Pages.Document != _document) _ = ShowPagesAsync();
     }
 
     /// <summary>편집기의 문서를 원래 형식으로 원래 파일에 저장한다. 저장했으면 true.</summary>

@@ -37,7 +37,8 @@ public partial class ViewerPane
         if (_released) throw new EditException("창이 닫혀서 고치지 않았어요");
         if (_kind != source._kind || _currentPath is null) throw new EditException($"편집본을 만들지 못했어요. {StatusText.Text}".TrimEnd());
         _draft = true;
-        _page = source._page;
+        if (PagesShown) GoToPage(source._page, smooth: false);
+        else _page = source._page;
         if (_table is { } table && source._sheet is { } sheet && sheet.Index < table.Sheets.Count) ShowSheet(table.Sheets[sheet.Index]);
         if (source._photo is { } seen)
         {

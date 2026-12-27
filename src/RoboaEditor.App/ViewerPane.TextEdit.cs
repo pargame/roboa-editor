@@ -361,11 +361,13 @@ public partial class ViewerPane
                 document.Dispose();
                 return;
             }
+            StopGlide();
+            Pages.Clear();
             _document?.Dispose();
             _document = document;
             _page = Math.Min(_page, document.PageCount - 1);
             SetDefaultStatus(DescribeDocument(path));
-            await RenderPageAsync();
+            await ShowPagesAsync();
         }
         catch (Exception ex)
         {

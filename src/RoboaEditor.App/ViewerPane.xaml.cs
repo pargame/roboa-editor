@@ -54,7 +54,7 @@ public partial class ViewerPane : UserControl
     private int _frameIndex;
     private IDocument? _document;
     private int _page;
-    private int _renderVersion;
+    private int _pagesVersion;
     private bool _converting;
 
     /// <summary>탭에 보일 이름(고친 표는 뒤에 *가 붙는다)이나 열린 파일이 바뀌면 알린다.</summary>
@@ -111,7 +111,7 @@ public partial class ViewerPane : UserControl
         _resizeTimer.Tick += (_, _) =>
         {
             _resizeTimer.Stop();
-            _ = RenderPageAsync();
+            _ = ShowPagesAsync();
         };
 
         SeekBar.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => _seekDragging = true));
@@ -329,13 +329,13 @@ public partial class ViewerPane : UserControl
     {
         _animationTimer.Stop();
         _frames = null;
+        ClearPages();
         _document?.Dispose();
         _document = null;
-        _renderVersion++;
+        _pagesVersion++;
         ClearPhoto();
         ClearZoom();
         ImageView.Source = null;
-        ImageView.Width = ImageView.Height = double.NaN;
         ClearTable();
         ClearStamps();
         ClearTextEdit();
@@ -380,59 +380,14 @@ public partial class ViewerPane : UserControl
             // 첫 쪽이 그려진 뒤에 나타나게 한다.
             FrameworkElement surface = Reading ? TextEditHost : PageHost;
             if (wasEmpty) surface.Opacity = 0;
-            await RenderPageAsync();
-            if (wasEmpty) Motion.FadeIn(surface);
+            await ShowPagesAsync();
+            // 쪽들의 자리는 변환으로 잡으므로 올라오는 움직임은 넣지 않는다.
+            if (wasEmpty) Motion.FadeIn(surface, surface == PageHost ? 0 : 12);
         }
         catch (Exception ex)
         {
             if (version == _openVersion) FailOpen($"문서를 열지 못했어요: {ex.Message}");
         }
-    }
-
-    /// <summary>지금 쪽을 화면 크기와 DPI, 확대한 배율에 맞춰 그려서 또렷하게 보이게 한다.</summary>
-    private async Task RenderPageAsync()
-    {
-        if (_document is not { } document || Stage.ActualWidth < 1 || Stage.ActualHeight < 1) return;
-        var page = _page;
-        var version = ++_renderVersion;
-        UpdatePageUi();
-        try
-        {
-            var size = await Task.Run(() => document.GetPageSize(page));
-            var fit = Math.Max(0.05, Math.Min((Stage.ActualWidth - 2 * DocumentMargin) / size.Width,
-                (Stage.ActualHeight - 2 * DocumentMargin) / size.Height));
-            var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            var scale = PageRenderScale(size, fit, dpi);
-            var image = await Task.Run(() => document.RenderPage(page, scale));
-            if (version != _renderVersion) return;
-            ImageView.Width = size.Width * fit;
-            ImageView.Height = size.Height * fit;
-            ImageView.Source = image;
-            // 쪽 크기가 같으면 도장 층의 크기 변경 알림이 오지 않으므로 직접 다시 그린다.
-            await Dispatcher.InvokeAsync(() =>
-            {
-                RefreshStamps();
-                SettleStage();
-            }, DispatcherPriority.Loaded);
-        }
-        catch (Exception ex)
-        {
-            if (version == _renderVersion) ShowStatus($"쪽을 그리지 못했어요: {ex.Message}");
-        }
-    }
-
-    private void GoToPage(int page)
-    {
-        if (_document is null) return;
-        page = Math.Clamp(page, 0, _document.PageCount - 1);
-        if (Reading)
-        {
-            ReadPage(page);
-            return;
-        }
-        if (page == _page) return;
-        _page = page;
-        _ = RenderPageAsync();
     }
 
     private void UpdatePageUi()
@@ -454,7 +409,8 @@ public partial class ViewerPane : UserControl
         RefreshPins();
         if (kind is not (MediaKind.Document or MediaKind.Model) && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
-        ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
+        ImageView.Visibility = kind == MediaKind.Image ? Visibility.Visible : Visibility.Collapsed;
+        Pages.Visibility = kind == MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
         TableHost.Visibility = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
 
@@ -781,11 +737,14 @@ public partial class ViewerPane : UserControl
             case Key.S when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
             case Key.P when KeyModifiers.Current.HasFlag(ModifierKeys.Control): Print(); break;
             case Key.V when KeyModifiers.Current.HasFlag(ModifierKeys.Control): PasteFromClipboard(); break;
-            case Key.Space: TogglePlay(); break;
             case Key.Left: if (video) SeekBy(-5); else if (document) GoToPage(_page - 1); else Navigate(-1); break;
             case Key.Right: if (video) SeekBy(5); else if (document) GoToPage(_page + 1); else Navigate(1); break;
             case Key.Home when document: GoToPage(0); break;
             case Key.End when document: GoToPage(int.MaxValue); break;
+            case Key.Up when document: ScrollPages(ReadingLineStep); break;
+            case Key.Down when document: ScrollPages(-ReadingLineStep); break;
+            case Key.Space when document: ScrollPages(KeyModifiers.Current.HasFlag(ModifierKeys.Shift) ? Stage.ActualHeight : -Stage.ActualHeight); break;
+            case Key.Space: TogglePlay(); break;
             case Key.Up: ChangeVolume(5); break;
             case Key.Down: ChangeVolume(-5); break;
             case Key.PageUp: Navigate(-1); break;
@@ -809,15 +768,14 @@ public partial class ViewerPane : UserControl
         // 휠로는 다른 파일로 넘어가지 않는다. 보던 파일 안에서만 움직인다.
         // 글 옆 빈 곳에서 굴린 휠은 스크롤 칸이 받지 않아 여기로 온다.
         if (Reading) ReadingScroll?.ScrollToVerticalOffset(ReadingScroll.VerticalOffset - e.Delta);
-        else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 
     private void OnStageSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (_kind == MediaKind.Image) SettleStage();
         if (_kind != MediaKind.Document) return;
-        _resizeTimer.Stop();
-        _resizeTimer.Start();
+        ArrangePages();
+        ScheduleSharpen();
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
@@ -859,6 +817,7 @@ public partial class ViewerPane : UserControl
         _animationTimer.Stop();
         _resizeTimer.Stop();
         _closing.Cancel();
+        ClearPages();
         _document?.Dispose();
         _web?.Dispose();
         _plugins.Dispose();

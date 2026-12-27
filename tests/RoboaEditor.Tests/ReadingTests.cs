@@ -124,7 +124,7 @@ public static class ReadingTests
         screen.Settle();
         Check.True(!screen.Reading && screen.Part<Button>("NextPageButton").IsVisible, "쪽 보기로 바뀌지 않았어요");
         Check.Equal(page, screen.Page);
-        Check.True(screen.Part<Image>("ImageView").Source is BitmapSource, "쪽을 그리지 않았어요");
+        screen.Until(() => screen.Part<PageStrip>("Pages").Children.Count > 0, "쪽 그리기");
         screen.Call("ShowStampPanel", false, null!);
         screen.Settle();
         Check.True(screen.Reading, "이어 보기로 돌아오지 않았어요");

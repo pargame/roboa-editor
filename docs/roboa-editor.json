@@ -971,7 +971,9 @@
             "source": [
               "src/RoboaEditor.App/ViewerPane.xaml.cs",
               "src/RoboaEditor.App/ViewerPane.WebEditor.cs",
-              "src/RoboaEditor.App/ViewerPane.Zoom.cs"
+              "src/RoboaEditor.App/ViewerPane.Zoom.cs",
+              "src/RoboaEditor.App/ViewerPane.Pages.cs",
+              "src/RoboaEditor.App/PageStrip.cs"
             ],
             "children": [
               {
@@ -1113,7 +1115,8 @@
             "body": [
               "문서는 형식과 상황에 따라 세 가지 화면으로 보여 준다. 한글(.hwp, .hwpx)과 Word(.docx)는 WebView2를 쓸 수 있으면 열자마자 웹 편집기로 띄우고, 마크다운(.md, .markdown)은 쪽으로 끊지 않고 한 장으로 이어 보며, PDF·AI·.docm·.doc·텍스트(.txt)와 편집기를 띄우지 못한 한글·Word 문서는 쪽으로 나눠 그린다.",
               "웹 편집기나 이어 보기로 열더라도 문서 플러그인이 만든 쪽 보기 문서(IDocument)를 함께 열어 둔다. 인쇄, 다른 형식으로 저장, 도장 넣기는 이 쪽 보기를 기준으로 동작하며, 도장 패널을 여는 동안에는 화면도 쪽 보기로 전환한다.",
-              "쪽 보기는 창 크기, 모니터 DPI, 확대 배율에 맞춰 쪽을 다시 그린다. 창 크기를 바꾸거나 확대한 뒤 150ms 동안 추가 변경이 없으면 현재 배율로 다시 렌더링하므로(긴 변 최대 8000픽셀) 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않는다."
+              "쪽 보기는 쪽을 세로로 이어 붙이고 사이에 구분선 하나만 두어(PageStrip) 끊기지 않고 스크롤한다. 쪽마다 한 쪽이 화면에 다 들어오는 크기로 놓으므로 가로·세로 쪽이 섞여 있어도 쪽 하나가 잘리지 않는다. 화면 가운데의 쪽을 먼저 그려 문서를 띄우고, 이어서 가까운 쪽부터 앞뒤로 미리 그려 둔다. 그림이 128MB를 넘으면 더 먼 쪽은 그리지 않고, 그 밖으로 멀어진 쪽은 버린다. 확대해서 메모리가 모자라면 앞뒤 쪽을 확대하지 않은 크기로라도 그려 둔다. 아직 그리지 못한 쪽은 흰 종이로 보인다.",
+              "창 크기, 모니터 DPI, 확대 배율에 맞춰 쪽을 다시 그린다. 창 크기를 바꾸거나 확대한 뒤 150ms 동안 추가 변경이 없으면 현재 배율로 다시 렌더링하므로(긴 변 최대 8000픽셀) 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않는다. 창 크기가 바뀌어도 화면 가운데에 있던 자리는 그대로 둔다(_pageAnchor)."
             ],
             "facts": [
               [
@@ -1122,11 +1125,15 @@
               ],
               [
                 "쪽 렌더링 상한",
-                "긴 변 최대 8000px (MaxPageRenderSide)"
+                "긴 변 최대 8000px (PageStrip.MaxRenderSide)"
               ],
               [
                 "쪽 보기 여백",
-                "화면 기준 상하좌우 16px (DocumentMargin)"
+                "화면 기준 상하좌우 16px (DocumentMargin). 쪽 사이는 구분선 2px"
+              ],
+              [
+                "미리 그리기 한도",
+                "그림 합계 128MB (PageStrip.ImageBudget)"
               ]
             ]
           },
@@ -1243,13 +1250,14 @@
             "sub": "Ctrl+휠 하나로 어디서나 같게",
             "source": [
               "src/RoboaEditor.App/ViewerPane.Zoom.cs",
+              "src/RoboaEditor.App/ViewerPane.Pages.cs",
               "src/RoboaEditor.App/WebEditorView.cs",
               "web/word-editor/src/main.jsx",
               "web/model-viewer/src/camera.js"
             ],
             "body": [
               "확대·축소는 사진, 문서, 표, 글 고치기, 한글·Word 편집기에서 모두 Ctrl+휠로 하고, 표를 뺀 화면에서는 Ctrl+= / Ctrl+-로 한 단계씩(1.25배), Ctrl+0으로 원래 크기로 돌아간다. 표는 엑셀처럼 Ctrl+= / Ctrl+-가 행 추가·삭제이므로 Ctrl+휠과 Ctrl+0만 쓴다. 배율이 바뀌면 앱이 직접 확대하는 화면에서는 상태 줄에 '배율 N%'를 잠깐 띄우고, 다른 파일을 열면 원래 크기로 되돌린다.",
-              "사진과 쪽 보기 문서(ZoomSurface.Stage)는 화면에 맞춘 크기(100%)부터 12배까지 커서 자리 기준으로 확대한다. 확대한 상태에서는 휠로 위아래(Shift+휠로 좌우)를 움직이고, 마우스로 끌어서 옮길 수도 있다(확대 중 왼쪽 단추, 사진 고치기·확대 중 오른쪽·가운데 단추; 사진 고치기에서는 Ctrl 없이 휠만 굴려도 확대). 쪽 보기 문서는 쪽 끝에서 휠을 더 굴리면 배율을 유지한 채 다음 쪽의 처음이나 이전 쪽의 끝으로 넘어가며, 확대가 멈추면 150ms 뒤 해당 배율로 쪽을 다시 그린다(긴 변 최대 8000px).",
+              "사진과 쪽 보기 문서(ZoomSurface.Stage)는 화면에 맞춘 크기(100%)부터 12배까지 커서 자리 기준으로 확대한다. 확대한 사진과 쪽 보기 문서는 휠로 위아래(Shift+휠로 좌우)를 움직이고, 마우스로 끌어서 옮길 수도 있다(왼쪽·오른쪽·가운데 단추. 사진 고치기에서는 오른쪽·가운데 단추만 쓰고, Ctrl 없이 휠만 굴려도 확대). 쪽 보기 문서는 배율과 상관없이 다음 쪽까지 이어서 움직이며, 확대가 멈추면 150ms 뒤 해당 배율로 쪽을 다시 그린다(긴 변 최대 8000px). 휠과 키로 옮길 때는 가려던 자리까지 부드럽게 미끄러지고(Motion.GlideProgress), Windows에서 움직임 효과를 껐으면 바로 옮긴다.",
               "표·글 고치기·마크다운 이어 보기(ZoomSurface.Table, ZoomSurface.Text)는 50~300% 범위에서 화면 전체 배율(글 고치기는 글자 크기, 이어 보기는 TextPreview.Zoom)을 바꾼다. 웹 편집기는 WebView2 기본 확대를 끄고 편집기 자체 확대를 쓰며, 한글 편집기(rhwp-studio)는 자체 단축키와 Ctrl+휠로, Word 편집기는 자체 Ctrl+= / Ctrl+- / Ctrl+0에 더해 연결 페이지(main.jsx)가 Ctrl+휠을 25~500% 편집기 배율로 옮긴다.",
               {
                 "head": [
@@ -1315,6 +1323,7 @@
               "src/RoboaEditor.App/ViewerPane.xaml.cs",
               "src/RoboaEditor.App/MainWindow.xaml.cs",
               "src/RoboaEditor.App/ViewerPane.Reading.cs",
+              "src/RoboaEditor.App/ViewerPane.Pages.cs",
               "src/RoboaEditor.App/ViewerPane.Edits.cs",
               "src/RoboaEditor.App/Table/ViewerPane.Table.cs",
               "src/RoboaEditor.App/ViewerPane.WebEditor.cs",
@@ -1341,7 +1350,7 @@
                     "Space",
                     "재생 / 일시정지",
                     "움직이는 GIF 멈춤 / 재생",
-                    "—",
+                    "한 화면 아래로 (Shift+Space 위로)",
                     "한 화면 아래로 (Shift+Space 위로)"
                   ],
                   [
@@ -1355,14 +1364,14 @@
                     "↑ / ↓",
                     "볼륨 ±5%",
                     "—",
-                    "—",
+                    "위로 / 아래로 스크롤 (48px)",
                     "위로 / 아래로 스크롤 (48px)"
                   ],
                   [
                     "마우스 휠",
                     "영상 위 볼륨 ±5%",
                     "확대했을 때 위아래 이동",
-                    "이전 / 다음 쪽",
+                    "위아래 스크롤",
                     "위아래 스크롤"
                   ],
                   [
@@ -3109,7 +3118,7 @@
                   0
                 ],
                 "body": [
-                  "목록의 그림을 누르면 현재 쪽 가운데에 쪽 너비의 18%(DefaultStampWidth, A4 기준 약 38mm) 크기로 놓인다. 창에 그림을 끌어다 놓으면 놓은 자리에 배치하고(마크다운 이어 보기에서는 쪽 가운데), 여러 장을 한꺼번에 놓으면 겹치지 않게 3%씩 비껴 놓는다.",
+                  "목록의 그림을 누르면 현재 쪽 가운데에 쪽 너비의 18%(DefaultStampWidth, A4 기준 약 38mm) 크기로 놓인다. 창에 그림을 끌어다 놓으면 놓은 쪽의 놓은 자리에 배치하고(마크다운 이어 보기에서는 쪽 가운데), 여러 장을 한꺼번에 놓으면 겹치지 않게 3%씩 비껴 놓는다.",
                   "PlacedStamp는 위치(X, Y)와 너비(Width)를 쪽 크기에 대한 비율(0~1)로 기억하고 높이는 그림의 원래 비율을 따른다. 그래서 창 크기나 화면 배율, 저장 해상도가 달라져도 같은 자리에 같은 비율로 찍힌다. 놓은 도장은 끌어서 옮기고 오른쪽 아래 모서리 손잡이를 끌어 비율을 지킨 채 크기를 바꾸며, 패널에서 투명도(10~100%)와 기울기(-45°~+45°), \"모든 쪽의 같은 자리에 넣기\"(2쪽 이상 문서에서만 활성)를 고른다.",
                   {
                     "head": [

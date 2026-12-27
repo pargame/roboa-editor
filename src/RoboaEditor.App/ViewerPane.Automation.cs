@@ -11,7 +11,7 @@ public partial class ViewerPane
     private bool _automationKey;
 
     /// <summary>파일을 열거나 저장하거나 다른 형식으로 바꾸거나 계산하는 것처럼 아직 끝나지 않은 일이 있는지. AI 연동이 조작한 뒤 이것이 끝나기를 기다린다.</summary>
-    internal bool IsWorking => _pendingPath is not null || _webLoading || _converting || _busy.Count > 0 || (_initialPath is not null && _shown);
+    internal bool IsWorking => _pendingPath is not null || _webLoading || _converting || _busy.Count > 0 || _glideTo is not null || Pages.DrawingView || (_initialPath is not null && _shown);
 
     /// <summary>지금 탭이 무엇을 보여 주고 무엇을 하는 중인지. AI가 다음에 할 일을 고를 수 있을 만큼만 담는다.</summary>
     internal Dictionary<string, object?> AutomationState()
@@ -78,7 +78,7 @@ public partial class ViewerPane
     internal int GoToPageNumber(int page)
     {
         if (_kind != MediaKind.Document || _document is null) throw new EditException("이 탭에는 쪽으로 넘기는 문서가 없어요");
-        GoToPage(page - 1);
+        GoToPage(page - 1, smooth: false);
         return _page + 1;
     }
 
@@ -156,7 +156,7 @@ public partial class ViewerPane
         if (allPages is { } all)
         {
             stamp.AllPages = all && _kind == MediaKind.Document && (_document?.PageCount ?? 1) > 1;
-            if (!stamp.AllPages) stamp.Page = _kind == MediaKind.Document ? _page : 0;
+            if (!stamp.AllPages) stamp.Page = StampPage;
         }
         _stampsDirty = true;
         // 패널의 값도 바꾼 도장에 맞추고 다시 그린다.

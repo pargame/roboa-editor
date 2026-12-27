@@ -21,7 +21,8 @@ public partial class ViewerPane
 
     private readonly List<PlacedStamp> _stamps = [];
     private readonly Dictionary<string, StampImage> _stampImages = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<PlacedStamp, FrameworkElement> _stampElements = [];
+    // 모든 쪽에 넣은 도장은 보이는 쪽마다 하나씩 그린다.
+    private readonly Dictionary<(PlacedStamp Stamp, int Page), FrameworkElement> _stampElements = [];
     private PlacedStamp? _selectedStamp;
     private bool _stampsDirty;
     private bool _updatingStampEditor;
@@ -31,6 +32,7 @@ public partial class ViewerPane
     private bool _resizingStamp;
     private Point _dragStart;
     private Rect _dragBounds;
+    private Size _dragPage;
 
     private bool StampMode => StampPanel.Visibility == Visibility.Visible;
     private bool CanStamp => _kind is MediaKind.Image or MediaKind.Document;
@@ -159,20 +161,20 @@ public partial class ViewerPane
         var images = StampImagesIn(files);
         if (images.Count == 0) return false;
 
-        // 패널을 열면 쪽 크기가 바뀌므로, 놓은 자리는 미리 쪽 크기에 대한 비율로 바꿔 둔다.
+        // 패널을 열면 쪽 크기가 바뀌므로, 놓은 자리는 미리 그 쪽과 쪽 크기에 대한 비율로 바꿔 둔다.
         var point = e.GetPosition(StampLayer);
-        double width = StampLayer.ActualWidth, height = StampLayer.ActualHeight;
+        var page = PagesShown ? Pages.PageAt(point.Y) : StampPage;
         // 이어 보기에서는 놓은 자리가 쪽의 자리와 맞지 않으므로 쪽 가운데에 놓는다.
-        Point? center = !Reading && width > 0 && height > 0 && point.X >= 0 && point.Y >= 0 && point.X <= width && point.Y <= height
-            ? new Point(point.X / width, point.Y / height)
+        Point? center = !Reading && StampBounds(page) is { Width: > 0, Height: > 0 } bounds && bounds.Contains(point)
+            ? new Point((point.X - bounds.X) / bounds.Width, (point.Y - bounds.Y) / bounds.Height)
             : null;
-        DropStamps(images, center);
+        DropStamps(images, center, center is null ? null : page);
         return true;
     }
 
-    private void DropStamps(List<string> images, Point? center)
+    private void DropStamps(List<string> images, Point? center, int? page)
     {
-        if (!StampMode) ShowStampPanel(true, () => DropStamps(images, center));
+        if (!StampMode) ShowStampPanel(true, () => DropStamps(images, center, page));
         if (!StampMode) return;
         for (var n = 0; n < images.Count; n++)
         {
@@ -181,7 +183,7 @@ public partial class ViewerPane
                 if (LoadStampImage(images[n]) is null) throw new NotSupportedException("그림으로 읽을 수 없어요");
                 var saved = StampLibrary.Add(images[n]);
                 // 여러 장을 한꺼번에 놓으면 겹치지 않게 조금씩 비껴 놓는다.
-                PlaceStamp(saved, center is { } c ? new Point(c.X + n * 0.03, c.Y + n * 0.03) : null);
+                PlaceStamp(saved, center is { } c ? new Point(c.X + n * 0.03, c.Y + n * 0.03) : null, page);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
@@ -207,20 +209,32 @@ public partial class ViewerPane
         }
     }
 
-    /// <summary>그림을 도장으로 놓는다. center는 쪽 크기에 대한 비율로 준 가운데 자리이고, 없으면 쪽 가운데에 놓는다.</summary>
-    private void PlaceStamp(string file, Point? center = null)
+    /// <summary>도장을 새로 놓을 쪽. 사진은 0이다.</summary>
+    private int StampPage => _kind == MediaKind.Document ? _page : 0;
+
+    /// <summary>도장 층에서 그 쪽(사진은 전체)이 차지하는 자리. 아직 화면에 없으면 비어 있다.</summary>
+    private Rect StampBounds(int page) =>
+        _kind != MediaKind.Document ? new Rect(0, 0, StampLayer.ActualWidth, StampLayer.ActualHeight)
+        : PagesShown ? Pages.Page(page)
+        : Rect.Empty;
+
+    /// <summary>
+    /// 그림을 도장으로 놓는다. center는 쪽 크기에 대한 비율로 준 가운데 자리이고, 없으면 쪽 가운데에 놓는다. page가 없으면 지금 쪽에 놓는다.
+    /// </summary>
+    private void PlaceStamp(string file, Point? center = null, int? page = null)
     {
-        if (!CanStamp || StampLayer.ActualWidth < 1 || LoadStampImage(file) is not { } image)
+        var bounds = StampBounds(page ?? StampPage);
+        if (!CanStamp || bounds.IsEmpty || bounds.Width < 1 || LoadStampImage(file) is not { } image)
         {
             if (CanStamp) ShowStatus("그림을 열지 못했어요");
             return;
         }
         var aspect = image.Original.PixelHeight / (double)Math.Max(1, image.Original.PixelWidth);
-        var pageAspect = StampLayer.ActualWidth / StampLayer.ActualHeight;
+        var pageAspect = bounds.Width / bounds.Height;
         var height = DefaultStampWidth * aspect * pageAspect;
         var stamp = new PlacedStamp(image)
         {
-            Page = _kind == MediaKind.Document ? _page : 0,
+            Page = page ?? StampPage,
             Width = DefaultStampWidth,
             X = (center?.X ?? 0.5) - DefaultStampWidth / 2,
             Y = Math.Max(center is null ? 0 : -height / 2, (center?.Y ?? 0.5) - height / 2),
@@ -271,23 +285,33 @@ public partial class ViewerPane
         RefreshStamps();
     }
 
-    /// <summary>지금 쪽에 놓인 도장을 다시 그린다. 쪽을 넘기거나 쪽 크기가 바뀔 때 부른다.</summary>
+    /// <summary>보이는 쪽에 놓인 도장을 다시 그린다. 보이는 쪽이나 쪽 크기가 바뀔 때 부른다.</summary>
     private void RefreshStamps()
     {
         StampLayer.Children.Clear();
         _stampElements.Clear();
-        if (!CanStamp || StampLayer.ActualWidth < 1 || StampLayer.ActualHeight < 1) return;
-        var page = _kind == MediaKind.Document ? _page : 0;
-        foreach (var stamp in _stamps.Where(s => s.IsOn(page)))
+        if (!CanStamp || _stamps.Count == 0) return;
+        var (first, last) = _kind == MediaKind.Document ? _pagesInView : (0, 0);
+        for (var page = first; page <= last; page++)
         {
-            var element = BuildStampElement(stamp);
-            _stampElements[stamp] = element;
-            StampLayer.Children.Add(element);
-            LayoutStamp(stamp, element);
+            var bounds = StampBounds(page);
+            if (bounds.IsEmpty || bounds.Width < 1 || bounds.Height < 1) continue;
+            // 쪽 밖으로 나간 부분은 저장할 때처럼 잘려 보인다.
+            var layer = new Canvas { Width = bounds.Width, Height = bounds.Height, ClipToBounds = true };
+            Canvas.SetLeft(layer, bounds.X);
+            Canvas.SetTop(layer, bounds.Y);
+            StampLayer.Children.Add(layer);
+            foreach (var stamp in _stamps.Where(s => s.IsOn(page)))
+            {
+                var element = BuildStampElement(stamp, page);
+                _stampElements[(stamp, page)] = element;
+                layer.Children.Add(element);
+                LayoutStamp(stamp, page, element);
+            }
         }
     }
 
-    private FrameworkElement BuildStampElement(PlacedStamp stamp)
+    private FrameworkElement BuildStampElement(PlacedStamp stamp, int page)
     {
         var selected = StampMode && stamp == _selectedStamp;
         var frame = new Grid
@@ -323,20 +347,28 @@ public partial class ViewerPane
                 Cursor = Cursors.SizeNWSE,
                 ToolTip = "끌어서 크기 바꾸기",
             };
-            handle.MouseLeftButtonDown += (_, e) => BeginStampDrag(stamp, handle, e, resize: true);
+            handle.MouseLeftButtonDown += (_, e) => BeginStampDrag(stamp, page, handle, e, resize: true);
             handle.MouseMove += (_, e) => ContinueStampDrag(e);
             handle.MouseLeftButtonUp += (_, e) => EndStampDrag(handle, e);
             frame.Children.Add(handle);
         }
-        frame.MouseLeftButtonDown += (_, e) => BeginStampDrag(stamp, frame, e, resize: false);
+        frame.MouseLeftButtonDown += (_, e) => BeginStampDrag(stamp, page, frame, e, resize: false);
         frame.MouseMove += (_, e) => ContinueStampDrag(e);
         frame.MouseLeftButtonUp += (_, e) => EndStampDrag(frame, e);
         return frame;
     }
 
-    private void LayoutStamp(PlacedStamp stamp, FrameworkElement element)
+    /// <summary>도장을 지금 값에 맞춰 다시 놓는다. 여러 쪽에 보이면 모두 바꾼다.</summary>
+    private void LayoutStamp(PlacedStamp stamp)
     {
-        var bounds = stamp.Bounds(StampLayer.ActualWidth, StampLayer.ActualHeight);
+        foreach (var ((owner, page), element) in _stampElements)
+            if (owner == stamp) LayoutStamp(stamp, page, element);
+    }
+
+    private void LayoutStamp(PlacedStamp stamp, int page, FrameworkElement element)
+    {
+        var size = StampBounds(page).Size;
+        var bounds = stamp.Bounds(size.Width, size.Height);
         element.Width = Math.Max(1, bounds.Width);
         element.Height = Math.Max(1, bounds.Height);
         element.RenderTransform = new RotateTransform(stamp.Rotation);
@@ -349,7 +381,7 @@ public partial class ViewerPane
         }
     }
 
-    private void BeginStampDrag(PlacedStamp stamp, FrameworkElement captureTarget, MouseButtonEventArgs e, bool resize)
+    private void BeginStampDrag(PlacedStamp stamp, int page, FrameworkElement captureTarget, MouseButtonEventArgs e, bool resize)
     {
         if (!StampMode) return;
         e.Handled = true;
@@ -357,19 +389,20 @@ public partial class ViewerPane
         {
             SelectStamp(stamp);
             // 새로 그린 요소로 이어서 끌 수 있게 바뀐 요소를 붙잡는다.
-            captureTarget = _stampElements.GetValueOrDefault(stamp) ?? captureTarget;
+            captureTarget = _stampElements.GetValueOrDefault((stamp, page)) ?? captureTarget;
         }
         _draggingStamp = stamp;
         _resizingStamp = resize;
         _dragStart = e.GetPosition(StampLayer);
-        _dragBounds = stamp.Bounds(StampLayer.ActualWidth, StampLayer.ActualHeight);
+        _dragPage = StampBounds(page).Size;
+        _dragBounds = stamp.Bounds(_dragPage.Width, _dragPage.Height);
         captureTarget.CaptureMouse();
     }
 
     private void ContinueStampDrag(MouseEventArgs e)
     {
         if (_draggingStamp is not { } stamp || e.LeftButton != MouseButtonState.Pressed) return;
-        double width = StampLayer.ActualWidth, height = StampLayer.ActualHeight;
+        double width = _dragPage.Width, height = _dragPage.Height;
         var point = e.GetPosition(StampLayer);
         var delta = point - _dragStart;
         if (_resizingStamp)
@@ -386,7 +419,7 @@ public partial class ViewerPane
             stamp.Y = Math.Clamp((_dragBounds.Y + delta.Y) / height, -_dragBounds.Height / height * 0.9, 0.98);
         }
         _stampsDirty = true;
-        if (_stampElements.GetValueOrDefault(stamp) is { } element) LayoutStamp(stamp, element);
+        LayoutStamp(stamp);
         e.Handled = true;
     }
 
@@ -395,6 +428,8 @@ public partial class ViewerPane
         if (_draggingStamp is null) return;
         _draggingStamp = null;
         captureTarget.ReleaseMouseCapture();
+        // 끄는 동안 화면이 옮겨 갔으면 새로 보이는 쪽의 도장도 그린다.
+        RefreshStamps();
         e.Handled = true;
     }
 
@@ -413,7 +448,7 @@ public partial class ViewerPane
         stamp.RemoveBackground = StampBackgroundCheck.IsChecked == true;
         StampLevelRow.IsEnabled = stamp.RemoveBackground;
         stamp.AllPages = StampAllPagesCheck.IsChecked == true;
-        if (!stamp.AllPages) stamp.Page = _kind == MediaKind.Document ? _page : 0;
+        if (!stamp.AllPages) stamp.Page = StampPage;
         _stampsDirty = true;
         RefreshStamps();
     }
@@ -424,7 +459,7 @@ public partial class ViewerPane
         stamp.Opacity = StampOpacitySlider.Value / 100;
         stamp.Rotation = StampRotationSlider.Value;
         _stampsDirty = true;
-        if (_stampElements.GetValueOrDefault(stamp) is { } element) LayoutStamp(stamp, element);
+        LayoutStamp(stamp);
     }
 
     /// <summary>지우는 정도를 바꾸면 그 단계로 배경을 다시 지운 그림으로 바꿔 그린다.</summary>
@@ -470,13 +505,13 @@ public partial class ViewerPane
                 if (selected is not null) SelectStamp(null);
                 else ShowStampPanel(false);
                 return true;
-            case Key.Left or Key.Right or Key.Up or Key.Down when selected is not null && StampLayer.ActualWidth > 0:
+            case Key.Left or Key.Right or Key.Up or Key.Down when selected is not null && StampBounds(selected.AllPages ? StampPage : selected.Page) is { Width: > 0 } bounds:
                 var dx = e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0;
                 var dy = e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0;
-                selected.X += dx / StampLayer.ActualWidth;
-                selected.Y += dy / StampLayer.ActualHeight;
+                selected.X += dx / bounds.Width;
+                selected.Y += dy / bounds.Height;
                 _stampsDirty = true;
-                if (_stampElements.GetValueOrDefault(selected) is { } element) LayoutStamp(selected, element);
+                LayoutStamp(selected);
                 return true;
             default:
                 return false;

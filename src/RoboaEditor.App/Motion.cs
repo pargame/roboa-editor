@@ -24,6 +24,10 @@ internal static class Motion
         return !SystemParameters.ClientAreaAnimation || elapsed >= length ? 1 : Out.Ease(elapsed / length);
     }
 
+    /// <summary>휠로 굴린 화면이 가려던 자리로 미끄러져 갈 때, 앞 장면에서 elapsed가 지나는 동안 남은 거리 가운데 얼마를 갈지(0~1).</summary>
+    public static double GlideProgress(TimeSpan elapsed) =>
+        !SystemParameters.ClientAreaAnimation ? 1 : 1 - Math.Exp(-elapsed / TimeSpan.FromMilliseconds(65));
+
     /// <summary>서서히 나타나게 한다. rise만큼 아래에서 살짝 올라온다(0이면 제자리).</summary>
     public static void FadeIn(FrameworkElement element, double rise = 12)
     {
