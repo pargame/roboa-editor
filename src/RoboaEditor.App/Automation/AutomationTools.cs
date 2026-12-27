@@ -198,8 +198,11 @@ internal static class AutomationTools
     /// UI 스레드에 일을 맡기고, 그 일로 앱이 하게 된 것(파일 열기 등)까지 끝나기를 기다린다.
     /// 사람의 답을 기다리는 창이 뜨면 바로 그 창을 알려 준다.
     /// </summary>
-    private static AutomationResult RunOnUI(Action work, string done)
+    /// <param name="target">누르거나 값을 넣을 것. 이것이 든 메뉴와 펼침 창만 열어 두고 나머지는 닫는다.</param>
+    private static AutomationResult RunOnUI(Action work, string done, FrameworkElement? target = null)
     {
+        // Windows 대화 상자가 떠 있으면 사람도 그 뒤의 앱을 다루지 못한다.
+        if (DialogWindows().Count > 0) return AutomationResult.Fail($"먼저 답해야 하는 창이 있어서 하지 않았어요. {DialogNotice()}");
         // 앞서 시킨 일(인쇄 준비처럼 오래 걸리는 것)을 아직 하는 중이면, 이번 일과 상관없는 그 일까지 기다리지 않는다.
         var alreadyWorking = Asked(() => Windows().Any(w => w.ActivePane.IsWorking));
         // 이미 떠 있던 창의 단추를 누르는 일이면, 그 창이 닫히기 전이라고 또 떴다고 알리지 않는다.
@@ -207,7 +210,11 @@ internal static class AutomationTools
         Exception? failure = null;
         var operation = UI.BeginInvoke(() =>
         {
-            try { work(); }
+            try
+            {
+                CloseMenus(target);
+                work();
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; }
         }, DispatcherPriority.Normal);
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -230,12 +237,26 @@ internal static class AutomationTools
     }
 
     /// <summary>
+    /// 열려 있는 메뉴와 펼침 창을 닫는다. keep이 든 것은 남긴다. 메뉴는 마우스를 쥐고 있어야 바깥을 누르거나 항목을 골랐을 때
+    /// 스스로 닫히는데, AI 연동은 마우스를 쓰지 않아 그대로 남는다. 남은 메뉴의 항목은 메뉴를 열 때의 파일을 다룬다.
+    /// </summary>
+    private static void CloseMenus(FrameworkElement? keep = null)
+    {
+        foreach (var root in PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<FrameworkElement>().ToList())
+        {
+            if (root.Parent is not Popup popup || (keep is not null && root.IsAncestorOf(keep))) continue;
+            if (popup.Child is ContextMenu menu) menu.IsOpen = false;
+            else if (!popup.StaysOpen) popup.SetCurrentValue(Popup.IsOpenProperty, false);
+        }
+    }
+
+    /// <summary>
     /// 앱이 할 일을 다 마쳤는지. 메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 할 일을 하므로, 그렇게 미뤄 둔 일이
-    /// 다 돈 뒤(Background 차례)에 보이는 탭이 파일을 열거나 저장하는 중인지 본다. 잠깐 안에 알 수 없으면 false.
+    /// 다 돈 뒤(Background 차례)에 보이는 탭이 파일을 열거나 저장하는 중인지, 파일을 고르는 창을 띄우는 중인지 본다. 잠깐 안에 알 수 없으면 false.
     /// </summary>
     private static bool Quiet()
     {
-        var check = UI.InvokeAsync(() => !Windows().Any(w => w.ActivePane.IsWorking), DispatcherPriority.Background);
+        var check = UI.InvokeAsync(() => !FileDialogs.Showing && !Windows().Any(w => w.ActivePane.IsWorking), DispatcherPriority.Background);
         if (check.Wait(Poll) != DispatcherOperationStatus.Completed)
         {
             check.Abort();
@@ -439,7 +460,7 @@ internal static class AutomationTools
             // 사람이 끌어서 놓은 것과 같이 값만 바꾸면, 그 값을 따라 앱이 할 일(재생 위치 옮기기 등)은 슬라이더의 값 바뀜 처리가 한다.
             slider.Value = Math.Clamp(value, slider.Minimum, slider.Maximum);
             applied = slider.Value;
-        }, "슬라이더 값 바꾸기", () => $"\"{target}\" 값을 {applied:0.##}(으)로 바꿨어요");
+        }, "슬라이더 값 바꾸기", () => $"\"{target}\" 값을 {applied:0.##}(으)로 바꿨어요", slider);
     }
 
     private static AutomationResult GoToPage(int page)
@@ -452,9 +473,9 @@ internal static class AutomationTools
     /// <summary>
     /// RunOnUI처럼 일을 맡기되, 실패하면 "{action}에 실패했어요"로 알리고 성공하면 일을 마친 뒤의 값으로 지은 done 글을 앞에 둔다.
     /// </summary>
-    private static AutomationResult RunNamed(Action work, string action, Func<string> done)
+    private static AutomationResult RunNamed(Action work, string action, Func<string> done, FrameworkElement? target = null)
     {
-        var result = RunOnUI(work, action);
+        var result = RunOnUI(work, action, target);
         return result.IsError ? result : result with { Text = done() + result.Text[action.Length..] };
     }
 
@@ -503,6 +524,8 @@ internal static class AutomationTools
             if (source.RootVisual is not FrameworkElement root || !root.IsVisible) continue;
             // 답을 기다리는 창이 떠 있으면 사람도 그 뒤의 창을 누르지 못한다.
             if (AskDialog.Open is { } asked && root != asked) continue;
+            // 닫은 메뉴와 펼침 창은 사라지는 움직임이 끝날 때까지 잠깐 화면에 남아 있다.
+            if (root.Parent is Popup { IsOpen: false }) continue;
             Walk(root, found);
         }
         return found;
@@ -571,7 +594,9 @@ internal static class AutomationTools
 
     private static AutomationResult ListControls()
     {
-        var lines = OnUI(() =>
+        // Windows 대화 상자가 떠 있으면 그 뒤의 앱은 누를 수 없으므로 대화 상자만 알린다.
+        var dialogs = Win32Dialogs();
+        var lines = dialogs.Count > 0 ? [] : OnUI(() =>
         {
             var list = CollectControls().Select(c =>
                 $"- {c.Type} id={c.Id ?? "-"} label={c.Label ?? "-"}{(c.Enabled ? "" : " (꺼짐)")}{(c.Checked is { } on ? on ? " [켜짐]" : " [꺼짐]" : "")}{(c.Value is null ? "" : $" 값={c.Value}")}")
@@ -581,7 +606,7 @@ internal static class AutomationTools
                 foreach (var label in MenuLabels(window.BuildMenuItems(), "")) list.Add($"- menu label={MenuPrefix}{label}");
             return list;
         });
-        foreach (var dialog in Win32Dialogs())
+        foreach (var dialog in dialogs)
         {
             lines.Add($"대화 상자 \"{dialog.Title}\":");
             foreach (var (type, name) in dialog.Controls) lines.Add($"  - {type} label={name}");
@@ -623,19 +648,24 @@ internal static class AutomationTools
             return RunOnUI(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item)), $"메뉴 \"{path}\"를 골랐어요");
         }
 
-        var control = OnUI(() => CollectControls().FirstOrDefault(c => Matches(c, target) && c.Type != "textbox" && c.Type != "slider"));
+        var dialogs = Win32Dialogs();
+        var control = dialogs.Count > 0 ? null : OnUI(() => CollectControls().FirstOrDefault(c => Matches(c, target) && c.Type != "textbox" && c.Type != "slider"));
         if (control is not null)
         {
             if (!control.Enabled) return AutomationResult.Fail($"\"{target}\"는 지금 누를 수 없어요");
             if (FromChat.Value && SavesForUser(control.Label)) return AutomationResult.Fail(UserSaves);
             return RunOnUI(() =>
             {
-                if (control.Element is MenuItem menuItem) MenuClick.Invoke(menuItem, null);
+                if (control.Element is MenuItem menuItem)
+                {
+                    MenuClick.Invoke(menuItem, null);
+                    if (!menuItem.HasItems) CloseMenus();
+                }
                 else ButtonClick.Invoke(control.Element, null);
-            }, $"\"{control.Label ?? control.Id}\"를 눌렀어요");
+            }, $"\"{control.Label ?? control.Id}\"를 눌렀어요", control.Element);
         }
 
-        foreach (var dialog in Win32Dialogs())
+        foreach (var dialog in dialogs)
         {
             if (dialog.FindButton(target) is not { } button) continue;
             return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요.{AfterDialogAnswer(() => Press(button), dialog.Window)}");
@@ -645,7 +675,8 @@ internal static class AutomationTools
 
     private static AutomationResult SetText(string target, string text, bool submit)
     {
-        var box = OnUI(() => CollectControls().FirstOrDefault(c => c.Type == "textbox" && Matches(c, target))?.Element as TextBox);
+        var dialogs = Win32Dialogs();
+        var box = dialogs.Count > 0 ? null : OnUI(() => CollectControls().FirstOrDefault(c => c.Type == "textbox" && Matches(c, target))?.Element as TextBox);
         if (box is not null)
         {
             return RunOnUI(() =>
@@ -655,9 +686,9 @@ internal static class AutomationTools
                 box.CaretIndex = text.Length;
                 if (submit && PresentationSource.FromVisual(box) is { } source)
                     box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
-            }, $"\"{target}\"에 글을 넣었어요");
+            }, $"\"{target}\"에 글을 넣었어요", box);
         }
-        foreach (var dialog in Win32Dialogs())
+        foreach (var dialog in dialogs)
         {
             if (dialog.FindEdit(target) is not { } edit) continue;
             // Windows 파일 이름에는 '/'가 들어갈 수 없으므로, '/'로 쓴 경로는 '\'로 바꿔 넣는다.

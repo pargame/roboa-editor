@@ -10,8 +10,8 @@ public partial class ViewerPane
     // AI 연동이 탭에 보낸 키를 처리하는 중인지.
     private bool _automationKey;
 
-    /// <summary>파일을 열거나 저장하거나 계산하는 것처럼 아직 끝나지 않은 일이 있는지. AI 연동이 조작한 뒤 이것이 끝나기를 기다린다.</summary>
-    internal bool IsWorking => _pendingPath is not null || _webLoading || _busy.Count > 0 || (_initialPath is not null && _shown);
+    /// <summary>파일을 열거나 저장하거나 다른 형식으로 바꾸거나 계산하는 것처럼 아직 끝나지 않은 일이 있는지. AI 연동이 조작한 뒤 이것이 끝나기를 기다린다.</summary>
+    internal bool IsWorking => _pendingPath is not null || _webLoading || _converting || _busy.Count > 0 || (_initialPath is not null && _shown);
 
     /// <summary>지금 탭이 무엇을 보여 주고 무엇을 하는 중인지. AI가 다음에 할 일을 고를 수 있을 만큼만 담는다.</summary>
     internal Dictionary<string, object?> AutomationState()

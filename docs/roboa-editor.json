@@ -1,6 +1,6 @@
 {
   "title": "로보아 에디터",
-  "asof": "2026-12-26",
+  "asof": "2026-12-27",
   "root": {
     "id": "root",
     "title": "로보아 에디터",
@@ -4520,7 +4520,7 @@
                 ],
                 "body": [
                   "단추·입력 칸·슬라이더·키는 사람이 조작할 때와 같은 경로를 타도록 앱 안쪽에서 호출한다. 사람이 켠 앱에서 도구가 도는 동안에는 AutomationTools.SuppressFocus로 창 활성화와 포커스 이동(MainWindow.BringToFront, MainWindow.TakeKeyboardFocus, AppWindow.ShowActivated)을 막아 다른 창에서 하던 일을 방해하지 않는다.",
-                  "list_controls는 PresentationSource.CurrentSources의 보이는 WPF 창과 팝업을 훑어(CollectControls) MenuItem·ToggleButton·ButtonBase·TextBox·Slider를 모으고, 창 메뉴 항목(MainWindow.BuildMenuItems)도 menu:<이름> 형태로 함께 돌려준다. click은 menu: 접두어면 메뉴를 화면에 띄우지 않고 항목을 만들어 MenuItem.ClickEvent를 보내며, 일반 단추와 메뉴 항목은 id나 label로 찾아 ButtonBase.OnClick이나 MenuItem.OnClick을 부른다.",
+                  "list_controls는 PresentationSource.CurrentSources의 보이는 WPF 창과 팝업을 훑어(CollectControls) MenuItem·ToggleButton·ButtonBase·TextBox·Slider를 모으고, 창 메뉴 항목(MainWindow.BuildMenuItems)도 menu:<이름> 형태로 함께 돌려준다. click은 menu: 접두어면 메뉴를 화면에 띄우지 않고 항목을 만들어 MenuItem.ClickEvent를 보내며, 일반 단추와 메뉴 항목은 id나 label로 찾아 ButtonBase.OnClick이나 MenuItem.OnClick을 부른다. 메뉴는 마우스를 쥐고 있어야 스스로 닫히는데 AI 연동은 마우스를 쓰지 않으므로, 항목을 고른 뒤와 다른 조작을 하기 전에 열린 메뉴와 펼침 창을 직접 닫는다(CloseMenus). 남겨 두면 다음에 이름이 같은 항목을 누를 때 앞서 메뉴를 연 파일의 항목이 눌린다.",
                   "set_value는 슬라이더의 Value를 허용 범위로 맞춰 대입해 사람이 끌어 놓은 것과 같은 값 바뀜 처리를 탄다. set_text는 앱 안 TextBox에 글을 넣고 submit이 참이면 Enter KeyDownEvent를 보낸다.",
                   "press_key는 Ctrl·Shift·Alt 조합 키와 WPF Key 이름을 받아 MainWindow.PressKey로 넘긴다. 처리하는 동안 KeyModifiers.Hold로 조합 키를 눌린 상태로 두고 창 단축키(Ctrl+Tab, Ctrl+Shift+A, Ctrl+T, Ctrl+W/F4)부터 확인한 뒤 보이는 탭(ViewerPane.PressKey)에 넘긴다. 앱의 키 처리는 Keyboard.Modifiers 대신 KeyModifiers.Current를 읽어야 AI가 보낸 Ctrl+Z 같은 조합 키도 같은 길을 탄다. 탭에 키를 넘길 때는 _automationKey를 켜 두어 앞서 글을 넣은 입력 칸에 포커스가 남아 있어도 탭 단축키가 가로채이지 않게 한다.",
                   {
@@ -4584,7 +4584,7 @@
                 ],
                 "body": [
                   "저장할지 묻거나 오류를 알리는 창은 앱이 그린 WPF 창(AskDialog)이다. 떠 있는 동안 AskDialog.Open에 등록되므로 앱 안에서 바로 감지하며, 이 창이 열려 있으면 CollectControls는 그 창 안의 단추와 입력 칸만 수집해 뒤쪽 창을 누르지 못하게 한다. list_controls 맨 위에는 창의 질문과 단추(AskDialog.Question)를 붙이고, click은 일반 앱 단추처럼 바로 누른다.",
-                  "파일 열기·저장 창이나 MessageBox 같은 Windows 대화 상자는 먼저 Win32 EnumWindows로 이 프로세스의 보이는 #32770 창만 빠르게 찾는다(DialogWindows). 대화 상자가 떠 있을 때만 UI 자동화(AutomationElement.FromHandle)로 그 안의 단추·입력 칸(Edit)·안내 글(Text)을 읽는다. UI 자동화로 앱 본 창까지 매번 훑으면 웹 편집기가 든 창에서 오래 걸리기 때문이다.",
+                  "파일 열기·저장 창이나 MessageBox 같은 Windows 대화 상자는 먼저 Win32 EnumWindows로 이 프로세스의 보이는 #32770 창만 빠르게 찾는다(DialogWindows). 대화 상자가 떠 있을 때만 UI 자동화(AutomationElement.FromHandle)로 그 안의 단추·입력 칸(Edit)·안내 글(Text)을 읽는다. UI 자동화로 앱 본 창까지 매번 훑으면 웹 편집기가 든 창에서 오래 걸리기 때문이다. 대화 상자가 떠 있는 동안 list_controls는 대화 상자만 알려 주고, 그 뒤의 앱을 다루는 조작은 하지 않고 먼저 답할 창을 알린다.",
                   "활성 창이 아닌 대화 상자에서는 UI 자동화의 단추 누르기가 듣지 않는다. 그래서 네이티브 창 핸들과 컨트롤 ID(GetDlgCtrlID)가 있는 단추는 부모 대화 상자에 WM_COMMAND 메시지를 직접 보내(PostMessage) 누르고, 컨트롤 ID가 없는 단추만 별도 스레드에서 InvokePattern.Invoke로 누른다. 파일 열기 창의 나눔 단추처럼 UI 자동화가 Pane(클래스 Button)으로 알려 주는 단추도 단추로 인식하며, 이름 비교 때는 &, (S) 같은 단축 표시와 끝 콜론(:)을 떼고 비교한다.",
                   "Windows 대화 상자의 입력 칸에 set_text로 글을 넣을 때는 ValuePattern.SetValue를 쓰며, Windows 파일 이름에 넣을 수 없는 /는 \\로 바꾼다. 입력 칸이 하나뿐이면 이름이 달라도 그 칸을 고른다. submit이 참이면 창마다 이름이 다른 열기·저장 단추 대신 Windows 표준 확인 번호(IDOK = 1)를 가진 단추에 WM_COMMAND를 보내 확정한다."
                 ],
@@ -4616,7 +4616,7 @@
                   "src/RoboaEditor.App/ViewerPane.Automation.cs"
                 ],
                 "body": [
-                  "메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 실제 일을 시작한다. 그래서 RunOnUI는 정해진 시간을 쉬는 대신 UI 스레드 작업이 끝난 뒤 DispatcherPriority.Background 차례로 ViewerPane.IsWorking을 짧은 간격(Poll)으로 확인한다(Quiet). 파일 열기(_pendingPath, 미표시 _initialPath), 웹 편집기 불러오기(_webLoading), 진행 중 표시(_busy)가 모두 끝나야 완료로 본다.",
+                  "메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 실제 일을 시작한다. 그래서 RunOnUI는 정해진 시간을 쉬는 대신 UI 스레드 작업이 끝난 뒤 DispatcherPriority.Background 차례로 ViewerPane.IsWorking을 짧은 간격(Poll)으로 확인한다(Quiet). 파일 열기(_pendingPath, 미표시 _initialPath), 웹 편집기 불러오기(_webLoading), 다른 형식으로 바꾸기(_converting), 진행 중 표시(_busy)가 모두 끝나고 파일을 고르는 창을 띄우는 중(FileDialogs.Showing)이 아니어야 완료로 본다.",
                   "호출 전에 인쇄 준비처럼 앞서 시킨 일을 이미 하는 중이었으면(alreadyWorking) 그 일까지 기다리지 않고 이번 UI 작업만 끝나면 돌아간다. 기다리는 동안 AskDialog.Open이나 Windows 대화 상자(#32770)가 새로 뜨면 즉시 그 창 제목과 질문을 돌려줘 AI가 list_controls로 확인하고 click·set_text로 답하게 한다. 이미 떠 있던 AskDialog의 단추를 누르는 중이면 그 창을 새로 뜬 것으로 다시 알리지 않는다.",
                   "대화 상자가 아닌 모달 창(인쇄 미리보기 등)이 떠서 UI 작업이 돌아오지 않으면 ModalWait 이후 ComponentDispatcher.IsThreadModal을 확인해(BlockedByWindow) 답을 기다리는 창이 떴다고 알린다. ActionWait이 지나도 끝나지 않으면 아직 하는 중이라고 돌려주고 get_state로 확인하게 한다. 마지막 창이 닫혀 앱이 종료 중이면 그 사실을 알린다.",
                   "Windows 대화 상자의 단추를 누른 뒤에는 AfterDialogAnswer가 ActionWait 동안 새 대화 상자나 AskDialog가 뜨는지, 눌렀던 창이 닫히고 앱이 한가해지는지 살핀다. 창이 닫히지도 새 창이 뜨지도 않으면 DialogSettle 뒤 돌아가며, 결과로 알림 창(잘못된 이름, 덮어쓰기 확인 등)이 이어서 뜨면 창 제목과 안의 안내 글까지 함께 돌려준다. 문서·사진 비동기 도구는 AwaitOnUI가 DocumentWait까지 기다리며 도중 대화 상자가 뜨면 바로 알린다."
