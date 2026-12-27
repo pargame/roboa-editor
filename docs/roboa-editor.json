@@ -3390,7 +3390,11 @@
                         "지금 쪽을 PNG·JPG로 저장, 2쪽 이상이면 모든 쪽을 고른 폴더에 PNG로 저장, 글만 텍스트(.txt)로 저장"
                       ],
                       [
-                        "한글·Word·마크다운·텍스트·AI(.ai) 문서",
+                        "Illustrator(.ai)",
+                        "PDF 항목(글만 텍스트로 저장 포함) + 모든 쪽을 PDF 하나로 저장"
+                      ],
+                      [
+                        "한글·Word·마크다운·텍스트 문서",
                         "PDF와 같은 쪽 그림 저장 항목 + 모든 쪽을 PDF 하나로 저장"
                       ],
                       [
@@ -4656,7 +4660,7 @@
                   "web/model-viewer/src/scene.js"
                 ],
                 "body": [
-                  "screenshot은 화면 전체를 찍지 않고 WindowCapture.CaptureProcessWindows로 이 프로세스의 보이는 창을 직접 그린다. 가로·세로 40픽셀 이상인 창(툴팁 제외)을 넓이 내림차순으로 모아 PrintWindow(PW_RENDERFULLCONTENT)를 호출하므로, 다른 창에 가려져 있어도 되고 마우스나 창 순서를 건드리지 않으며 웹 편집기와 동영상도 함께 PNG(base64)로 나온다. 첫 번째 그림이 앱 본 창, 나머지가 열린 메뉴나 대화 상자다.",
+                  "screenshot은 화면 전체를 찍지 않고 WindowCapture.CaptureProcessWindows로 이 프로세스의 보이는 창을 직접 그린다. 가로·세로 40픽셀 이상인 창(툴팁 제외)을 넓이 내림차순으로 모아 PrintWindow(PW_RENDERFULLCONTENT)를 호출하므로, 다른 창에 가려져 있어도 되고 마우스나 창 순서를 건드리지 않으며 웹 편집기와 동영상도 함께 PNG(base64)로 나온다. 창 둘레의 투명한 크기 조절 테두리는 검게 떠지므로 잘라 낸다(WithoutFrame). 첫 번째 그림이 앱 본 창, 나머지가 열린 메뉴나 대화 상자다.",
                   "view_image와 edit_image는 앱 화면 없이 사진만 JPEG(품질 85, base64 /9j/ 접두어로 MIME 판별)로 돌려준다. 투명한 곳이 있으면 12픽셀 바둑판 위에 얹어 알아볼 수 있게 한다(OnCheckerboard). 큰 사진은 긴 변을 기본 1568픽셀(max_size로 64~2576픽셀 지정) 이하로 줄여 보내고, x·y·width·height로 일부만 볼 때는 작은 부분을 최대 3배까지 키워 보낸다.",
                   "줄이거나 잘라 보낸 그림마다 v1, v2… 이름(PhotoView)을 붙여 배율(Scale), 잘라 본 시작점(X, Y), 원본 크기, 그때의 PhotoEditor.Layout 번호를 탭의 _photoViews에 기억한다. 편집본 탭을 새로 띄울 때도 유효한 view 기록을 이어받는다. edit_image에 view를 넘기면 그 그림의 좌표와 길이를 원본 사진 픽셀로 바꿔 적용한다.",
                   "crop·rotate·flip·resize처럼 사진의 자리나 크기를 바꾸는 작업(PhotoTools.Moving, PhotoStep.Moves)이 실행되면 PhotoEditor.Layout이 올라간다. 그 뒤 이전 view로 자리를 짚으면 거절하고 다시 보게 하며, 한 번의 edit_image 호출 안에서도 이런 작업 뒤에(resize 제외) 좌표를 쓰는 작업이 이어지면 거절한다. edit_image는 모든 edits를 먼저 검증해 하나라도 틀리면 바꾸지 않으며 실행 취소 한 번으로 되돌아간다. save_image는 경로를 안 주면 원본 옆에 이름-편집 새 파일로 저장하고, overwrite가 true일 때만 원본을 덮어쓴다(붙여 넣은 임시 사진은 덮어쓰기라도 사진 폴더에 새 파일로 저장한다).",
@@ -4743,6 +4747,11 @@
                         "Word(.docx)",
                         "p17 (표 안 문단까지 읽는 순서 번호)",
                         "document.js (docx-editor.dev 자동화 창구)"
+                      ],
+                      [
+                        "PDF·Illustrator(.ai)",
+                        "쪽 번호 (from·count, 기본 20쪽·최대 40쪽)",
+                        "없음 (읽기만)"
                       ]
                     ]
                   },
@@ -5044,6 +5053,11 @@
                         "IDocumentRenderer / IDocument (IDisposable)",
                         "여러 쪽 문서 열기(Open)와 쪽 크기 조회(GetPageSize, 1/96인치)·그리기(RenderPage)",
                         "Open과 IDocument의 모든 메서드는 백그라운드 스레드에서 여러 스레드가 겹쳐 호출할 수 있다. RenderPage는 쪽 크기에 scale을 곱한 픽셀 크기의 Freeze()된 BitmapSource를 돌려준다"
+                      ],
+                      [
+                        "IReadableDocument (IDocument)",
+                        "쪽에 보이는 글 읽기(ReadPage). 그림에서 알아본 글이라 틀린 글자가 섞일 수 있다. PDF 엔진만 구현한다",
+                        "IDocument와 같다. 구현한 문서에만 AI의 쪽 읽기와 '글만 텍스트로 저장'이 켜진다"
                       ]
                     ]
                   }
@@ -6262,7 +6276,7 @@
                       [
                         "백그라운드 자동화",
                         "--automation 인자로 켠 AI 연동 백그라운드 앱",
-                        "사람을 방해하지 않도록 켤 때 확인하지 않음"
+                        "사람을 방해하지 않도록 켤 때 확인하지 않음. 사람이 앱을 직접 열어야 업데이트되고, 이미 켜진 MCP 연결은 켜질 때의 버전을 계속 쓰므로 AI 도구의 세션을 새로 시작해야 새 버전에 붙는다"
                       ],
                       [
                         "저장 안 한 변경",
@@ -6830,6 +6844,7 @@
               "src/RoboaEditor.App/ViewerPane.Edits.cs",
               "src/RoboaEditor.App/Themes.cs",
               "src/RoboaEditor.App/KeyModifiers.cs",
+              "src/RoboaEditor.App/Automation/AutomationTools.cs",
               "src/RoboaEditor.Core/SharedFile.cs",
               "src/RoboaEditor.Core/AtomicFile.cs",
               "src/RoboaEditor.App/Dialogs/AppWindow.cs",
@@ -6863,6 +6878,11 @@
                     "조합 키",
                     "키 처리에서는 Keyboard.Modifiers 대신 KeyModifiers.Current를 읽어 AI가 보낸 단축키도 같은 길을 타게 한다",
                     "단추·키·값"
+                  ],
+                  [
+                    "AI 화면 조작",
+                    "앱을 누르거나 바꾸는 도구는 AutomationTools.RunOnUI를 거친다. 여기서 떠 있는 대화 상자를 먼저 확인하고, 남은 메뉴를 닫고, 일이 끝날 때까지 기다린다",
+                    "누르고 기다리기"
                   ],
                   [
                     "파일 읽기·쓰기",
