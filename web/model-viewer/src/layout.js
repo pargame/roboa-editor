@@ -1,8 +1,8 @@
 // 부품이 놓인 자리를 STEP 글에서 바로 읽는다. 엔진으로 뼈대를 읽는 것보다 훨씬 빨라서 부품 목록이 먼저 뜬다.
 // 흔한 방식으로 적힌 파일만 다루고, 조금이라도 다르면 null을 돌려주어 엔진이 읽게 한다.
+import { IDENTITY, multiply } from './model.js';
 import { readStructure, strings } from './structure.js';
 
-const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const PREFIX = { MILLI: 1, CENTI: 10, DECI: 100, KILO: 1e6 };
 // 형상을 다른 형상 속에 옮겨 넣거나 삼각형으로 적은 것. 엔진에 맡긴다.
 const UNUSUAL = /^(MAPPED_ITEM|CARTESIAN_TRANSFORMATION_OPERATOR.*|.*TESSELLATED.*|.*TRIANGULATED.*|SURFACED_OPEN_SHELL)$/;
@@ -13,17 +13,6 @@ const need = (value) => {
   return value;
 };
 const numbers = (text) => (text.match(/[-+]?\d+\.?\d*(?:E[-+]?\d+)?/gi) ?? []).map(Number);
-
-/** b로 옮긴 뒤 a로 옮기는 행렬(열 우선 4×4). */
-function multiply(a, b) {
-  const out = new Array(16);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-    let sum = 0;
-    for (let k = 0; k < 4; k++) sum += a[r + k * 4] * b[k + c * 4];
-    out[r + c * 4] = sum;
-  }
-  return out;
-}
 
 /** 돌리고 옮기기만 하는 행렬의 반대. */
 function inverse(m) {

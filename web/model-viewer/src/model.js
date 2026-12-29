@@ -74,7 +74,7 @@ export function geometry(meshes) {
 }
 
 /** 겉면의 무게중심. 속이 빈 부품은 막힌 쪽으로 치우친다. */
-function balance(index, position) {
+export function balance(index, position) {
   const sum = [0, 0, 0];
   let area = 0;
   for (let i = 0; i < index.length; i += 3) {
@@ -92,6 +92,19 @@ const DEFAULT_COLOR = [0.48, 0.52, 0.58];
 /** 색을 입히지 않은 자리를 부품의 색으로 채운 색. */
 export function paint(color, base) {
   return color.map((v, i) => (Number.isNaN(v) ? (base ?? DEFAULT_COLOR)[i % 3] : v));
+}
+
+export const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/** b로 옮긴 뒤 a로 옮기는 행렬(열 우선 4×4). */
+export function multiply(a, b) {
+  const out = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += a[r + k * 4] * b[k + c * 4];
+    out[r + c * 4] = sum;
+  }
+  return out;
 }
 
 /** 자리(matrix, 열 우선 4×4)로 옮긴 점. */

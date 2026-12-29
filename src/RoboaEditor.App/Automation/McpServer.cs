@@ -23,7 +23,7 @@ internal static class McpServer
         "저장할지 묻는 창이나 파일 저장 창이 뜨면 list_controls에 대화 상자로 나오니 set_text와 click으로 답합니다. " +
         "문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고친 뒤 save_document로 저장합니다. PDF는 read_document로 읽기만 합니다. " +
         "사진은 view_image로 보고 edit_image로 고친 뒤(고친 모습을 돌려주니 보고 다듬습니다) save_image로 저장합니다. " +
-        "3D 모델(STEP)은 read_model로 부품의 이름·크기·자리와 사용자가 고른 부품을 읽고, view_model로 돌리거나 숨기거나 분해해 그림으로 봅니다. 보기만 하고 고치지는 못합니다.";
+        "3D 모델(STEP·3MF)은 read_model로 부품의 이름·크기·자리와 사용자가 고른 부품을 읽고, view_model로 돌리거나 숨기거나 분해해 그림으로 봅니다. 보기만 하고 고치지는 못합니다.";
 
     private static StreamReader? _appReader;
     private static StreamWriter? _appWriter;

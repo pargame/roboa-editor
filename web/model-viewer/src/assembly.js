@@ -1,9 +1,7 @@
 // 부품이 놓인 자리와 이름(layout)을 화면에 보일 조립 구조로 만든다.
-import { boxOf, buildModel, place } from './model.js';
+import { IDENTITY, boxOf, buildModel, place } from './model.js';
 import { readMarker } from './step.js';
 import { placeMeshes, readStructure } from './structure.js';
-
-const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /** 엔진이 읽은 뼈대로 만든 { root, places, names, whole }. whole은 나누지 못해 뼈대에 통째로 남은 형상(면만 있는 파일 등)으로, 순번은 units 뒤로 이어진다. */
 export function engineLayout(result, step, { units }) {

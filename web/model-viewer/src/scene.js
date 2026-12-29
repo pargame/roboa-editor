@@ -1,6 +1,6 @@
 // 부품을 three.js로 그린다. 바뀐 것이 있을 때만 그린다.
 import {
-  BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh,
+  BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh,
   MeshStandardMaterial, NeutralToneMapping, Object3D, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -219,7 +219,9 @@ export function createStage(canvas, { onPick, onFocus, onHover, onTurn, onMove }
       part.outline = new LineSegments(edge, looks.plain.edge);
       part.mesh.userData.number = number;
       part.mesh.add(part.outline);
-      new Matrix4().fromArray(part.matrix).decompose(part.mesh.position, part.mesh.quaternion, part.mesh.scale);
+      // 3MF의 자리는 기울이기(shear)도 담을 수 있어 옮기기·돌리기·키우기로 나누지 않고 그대로 쓴다.
+      part.mesh.matrixAutoUpdate = false;
+      part.mesh.matrix.fromArray(part.matrix);
       part.holder.add(part.mesh);
     }
   }

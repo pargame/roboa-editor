@@ -2,7 +2,7 @@
   "name": "roboa-model-viewer",
   "private": true,
   "type": "module",
-  "description": "3D model (STEP) viewer page bundled into the app: occt-import-js (LGPL-2.1) reads the file, three.js (MIT) draws it.",
+  "description": "3D model (STEP, 3MF) viewer page bundled into the app: occt-import-js (LGPL-2.1) reads STEP, fflate (MIT, shipped inside three.js) unpacks 3MF, three.js (MIT) draws them.",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test"

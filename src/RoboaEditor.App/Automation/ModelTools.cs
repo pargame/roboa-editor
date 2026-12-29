@@ -20,7 +20,7 @@ internal static class ModelTools
             new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = description };
 
         yield return AutomationTools.Tool("read_model",
-            "보이는 탭의 3D 모델(STEP)을 글로 읽습니다. 조립 구조를 번호(#12), 이름, 크기와 가운데 좌표(mm)로 알려 주고, 사용자가 화면에서 고른 부품과 숨긴 부품도 함께 알려 줍니다. " +
+            "보이는 탭의 3D 모델(STEP·3MF)을 글로 읽습니다. 조립 구조를 번호(#12), 이름, 크기와 가운데 좌표(mm)로 알려 주고, 사용자가 화면에서 고른 부품과 숨긴 부품도 함께 알려 줍니다. " +
             "사용자가 '이 부품'이라고 하면 고른 것을 보면 됩니다. 크기는 축에 나란한 테두리 상자라서 구멍 지름이나 살 두께 같은 치수는 알 수 없습니다. " +
             "부품이 많으면 안쪽을 접어서 주니 part로 그 안을 보거나 find로 찾습니다.",
             new JsonObject

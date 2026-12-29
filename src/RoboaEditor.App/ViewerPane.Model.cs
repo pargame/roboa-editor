@@ -6,7 +6,7 @@ using RoboaEditor.App.Automation;
 namespace RoboaEditor.App;
 
 /// <summary>
-/// 3D 모델(STEP)을 여는 부분. 읽고 그리고 고르는 일은 모두 웹 화면(web/model-viewer)이 하고, 여기서는 파일을 넘기고 상태 줄을 맞춘다.
+/// 3D 모델(STEP·3MF)을 여는 부분. 읽고 그리고 고르는 일은 모두 웹 화면(web/model-viewer)이 하고, 여기서는 파일을 넘기고 상태 줄을 맞춘다.
 /// 보기만 하므로 저장·인쇄·도장은 없다.
 /// </summary>
 public partial class ViewerPane
@@ -67,7 +67,7 @@ public partial class ViewerPane
     private Task<JsonElement> AskModelAsync(string method, JsonElement args)
     {
         if (_pendingPath is not null || _webLoading) throw new EditException("아직 파일을 여는 중이에요. 잠시 뒤 다시 불러 주세요");
-        if (_kind != MediaKind.Model || !_webActive || _web is not { } web) throw new EditException("보이는 탭이 3D 모델이 아니에요. open_files로 STEP 파일을 먼저 열어 주세요");
+        if (_kind != MediaKind.Model || !_webActive || _web is not { } web) throw new EditException("보이는 탭이 3D 모델이 아니에요. open_files로 STEP이나 3MF 파일을 먼저 열어 주세요");
         return web.RequestAsync(method, args).WaitAsync(WebRequestTimeout);
     }
 

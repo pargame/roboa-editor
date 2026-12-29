@@ -23,6 +23,9 @@ for (const file of ['occt-import-js.js', 'occt-import-js.wasm']) copyFileSync(jo
 copyFileSync(join(engine, 'license.occt-import-js.txt'), join(out, 'licenses', 'occt-import-js-LICENSE.txt'));
 copyFileSync(join(engine, 'license.occt.txt'), join(out, 'licenses', 'opencascade-LICENSE.txt'));
 copyFileSync(join(packages, 'three', 'LICENSE'), join(out, 'licenses', 'three-LICENSE.txt'));
+// three.js에 들어 있는 fflate(3MF의 압축을 푼다)는 고지 파일이 따로 없다. 같은 MIT라 저작권자만 바꿔 적는다.
+const mit = readFileSync(join(packages, 'three', 'LICENSE'), 'utf8');
+writeFileSync(join(out, 'licenses', 'fflate-LICENSE.txt'), mit.replace(/^Copyright .*$/m, 'Copyright (c) 2023 Arjun Barrett'));
 const version = (name) => JSON.parse(readFileSync(join(packages, name, 'package.json'), 'utf8')).version;
 writeFileSync(join(out, 'VERSION.txt'), `occt-import-js ${version('occt-import-js')} (github.com/kovacsv/occt-import-js), three.js ${version('three')}\n`);
 console.log(`model viewer -> ${out}`);
