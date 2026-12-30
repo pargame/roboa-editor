@@ -727,7 +727,8 @@ public partial class ViewerPane : UserControl
         }
         var video = _kind == MediaKind.Video;
         var document = _kind == MediaKind.Document;
-        switch (e.Key)
+        // 한글 입력 상태에서는 글자 키가 ImeProcessed로 온다. 글을 쓰는 칸은 위에서 걸렀으므로 실제로 누른 키로 본다.
+        switch (e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key)
         {
             case Key.O when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
             case Key.S when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;

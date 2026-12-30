@@ -1452,6 +1452,7 @@
                   ]
                 ]
               },
+              "F·M·I·O 같은 글자 단축키는 한글 입력 상태에서도 그대로 듣는다.",
               "표·웹 편집기·글 고치기에서는 글자와 방향키·Enter를 입력에 써야 하므로 보기 전용 단축키(F·Enter 전체 화면, Space, 방향키 넘기기 등)를 쓰지 않는다. 세 화면 모두 F11로 전체 화면을 켜고 끄며(Esc로 나가기), Ctrl+S는 저장·Ctrl+Shift+S는 다른 이름으로 저장, Ctrl+O는 열기다. 표와 웹 편집기에서는 Ctrl+P 인쇄도 받는다.",
               "표에서는 Ctrl+PageUp / Ctrl+PageDown으로 이전·다음 시트(시트가 하나면 이전·다음 표)를, Ctrl+Shift+PageUp / Ctrl+Shift+PageDown으로 이전·다음 표를 넘긴다. 웹 편집기에서는 연결 페이지가 Ctrl+S·Ctrl+O·Ctrl+P·Ctrl+T·Ctrl+W·Ctrl+F4·Ctrl+Tab·F11·Esc를 앱으로 넘기며, 도장 모드에서는 방향키로 고른 도장을 1px(Shift는 10px) 옮기고, 사진 고치기에서는 실수로 사진이 넘어가지 않게 ← / → / PageUp / PageDown을 막는다. 구간 잘라 저장 패널이 열려 있으면 I로 시작·O로 끝을 잡고 Esc로 닫는다.",
               "3D 모델에서는 PageUp / PageDown으로 이전·다음 모델을 넘기고, Esc로 가까이 보던 것, 하나만 보던 것, 고른 것을 차례로 푼다. 풀 것이 없을 때의 Esc와 Ctrl+O·F11·창 공통 단축키는 앱이 받는다."
