@@ -242,10 +242,10 @@ public partial class MainWindow : Window
     /// </summary>
     public void ShowMenu(IReadOnlyList<Control>? items = null)
     {
-        // 전체 화면에서는 메뉴 단추가 가려져 있으므로 마우스 자리에 띄운다.
-        var menu = _fullscreen
-            ? new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint }
-            : new ContextMenu { PlacementTarget = ActivePane.MenuAnchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        // 전체 화면에서 막대가 숨어 있으면 메뉴 단추도 없으므로 마우스 자리에 띄운다.
+        var menu = ActivePane.MenuAnchor.IsVisible
+            ? new ContextMenu { PlacementTarget = ActivePane.MenuAnchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top }
+            : new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         foreach (var item in items ?? BuildMenuItems()) menu.Items.Add(item);
         if (menu.Items.Count == 0) return;
         // 창 메뉴의 항목은 끌어서 메뉴 단추 왼쪽에 꺼내 둘 수 있다.

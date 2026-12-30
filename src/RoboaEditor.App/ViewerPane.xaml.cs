@@ -83,6 +83,7 @@ public partial class ViewerPane : UserControl
         SetUpPhoto();
         SetUpTableView();
         SetUpZoom();
+        SetUpFullscreenBar();
         _plugins = plugins;
 
         foreach (var backend in plugins.VideoBackends)
@@ -612,13 +613,6 @@ public partial class ViewerPane : UserControl
         if (Shell is { } shell) shell.ToggleFullscreen();
     }
 
-    /// <summary>창이 전체 화면에 들어가거나 나올 때 조작 막대를 숨기거나 되돌린다.</summary>
-    public void ApplyFullscreen(bool fullscreen)
-    {
-        _fullscreen = fullscreen;
-        ControlBar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
-    }
-
     // 영상 위를 클릭하면 키보드 포커스가 mpv 창으로 넘어가므로 다시 가져온다.
     private void TakeKeyboardFocus() => Shell?.TakeKeyboardFocus();
 
@@ -626,6 +620,7 @@ public partial class ViewerPane : UserControl
     public void OnShown()
     {
         _shown = true;
+        WatchPointer();
         OpenInitial();
     }
 
@@ -633,6 +628,7 @@ public partial class ViewerPane : UserControl
     public void OnHidden()
     {
         _shown = false;
+        WatchPointer();
         HideDropHint();
         if (_kind == MediaKind.Video && _video is { IsPaused: false } video)
         {
@@ -816,6 +812,7 @@ public partial class ViewerPane : UserControl
         _statusTimer.Stop();
         _animationTimer.Stop();
         _resizeTimer.Stop();
+        WatchPointer();
         _closing.Cancel();
         ClearPages();
         _document?.Dispose();

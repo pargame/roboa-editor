@@ -75,6 +75,7 @@ public sealed class MpvBackend : IVideoBackend
             SetOption(ctx, "input-default-bindings", "no");
             SetOption(ctx, "input-vo-keyboard", "no");
             SetOption(ctx, "drag-and-drop", "no");
+            SetOption(ctx, "cursor-autohide", Format(IVideoBackend.PointerIdle.TotalMilliseconds));
 
             var code = LibMpv.mpv_initialize(ctx);
             if (code < 0) throw new InvalidOperationException($"mpv_initialize: {LibMpv.ErrorString(code)}");

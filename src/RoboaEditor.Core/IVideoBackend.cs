@@ -11,6 +11,9 @@ public interface IVideoBackend : IPlugin, IDisposable
     /// <summary>Extensions 가운데 소리만 있는 형식(음악). 이전·다음 파일을 넘길 때 동영상과 섞지 않는 데 쓴다.</summary>
     IReadOnlyCollection<string> AudioExtensions => [];
 
+    /// <summary>포인터가 영상 위에 이만큼 멈춰 있으면 엔진이 제 창의 포인터를 숨긴다. 앱도 전체 화면의 조작 막대를 이때 함께 숨긴다.</summary>
+    static readonly TimeSpan PointerIdle = TimeSpan.FromSeconds(2.5);
+
     /// <summary>영상이 그려질 화면. 앱이 창에 한 번만 붙이고 계속 재사용한다.</summary>
     FrameworkElement View { get; }
 
