@@ -73,12 +73,6 @@ public partial class ViewerPane
         if (TextEditing && !_leavingDraft) _ = SetTextEditingAsync(false);
     }
 
-    /// <summary>다른 탭에서 저장한 새 내용으로 다시 연다.</summary>
-    internal void ReloadSaved()
-    {
-        if (!HasUnsavedChanges && !TextEditing && _currentPath is { } path) OpenFile(path);
-    }
-
     /// <summary>편집본의 원문 칸을 펴거나 접는다. 미리보기가 없는 형식은 늘 원문이 보이므로 할 일이 없다.</summary>
     private void ShowDraftSource(bool show)
     {

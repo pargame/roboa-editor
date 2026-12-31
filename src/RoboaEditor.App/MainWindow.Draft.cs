@@ -50,17 +50,14 @@ public partial class MainWindow
         draft.Release();
     }
 
-    /// <summary>편집본을 저장한 뒤, 같은 파일의 저장 전 내용을 보여 주던 탭을 닫는다. 편집본을 닫는 중이면 닫지 않고 새 내용으로 다시 연다.</summary>
+    /// <summary>편집본을 저장한 뒤, 같은 파일의 저장 전 내용을 보여 주던 탭을 닫는다. 편집본을 닫는 중이거나 그 탭뿐인 창이면 닫지 않는다.</summary>
     internal void SettleSavedDraft(ViewerPane saved, string path, bool leaving)
     {
         foreach (var window in All.ToList())
             foreach (var tab in window._tabs.Where(t => t.Pane != saved && SameFile(t.Pane, path) && !t.Pane.HasUnsavedChanges).ToList())
             {
-                if (leaving || window._tabs.Count == 1)
-                {
-                    tab.Pane.ReloadSaved();
-                    continue;
-                }
+                // 남겨 둔 탭은 파일이 바뀐 것을 스스로 알고 새 내용을 보여 준다(ViewerPane.Follow.cs).
+                if (leaving || window._tabs.Count == 1) continue;
                 window.Detach(tab);
                 tab.Pane.Release();
             }

@@ -42,7 +42,7 @@ public partial class ViewerPane
             SetKind(MediaKind.Model);
             UpdateWebEditorSurface();
             DescribeModel(path);
-            if (!AutomationTools.SuppressFocus) web.Focus();
+            if (!AutomationTools.SuppressFocus && !_keepFocusAway) web.Focus();
             // 구조가 먼저 뜨고 형상은 읽는 대로 채워진다. 크기는 다 읽은 뒤에 안다.
             _modelSize = await web.FinishAsync();
             if (version == _openVersion) DescribeModel(path);

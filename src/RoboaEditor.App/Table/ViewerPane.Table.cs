@@ -197,7 +197,7 @@ public partial class ViewerPane
         column = Math.Clamp(column, 0, TableView.Columns.Count - 1);
         SelectCell(row, column);
         // AI가 표를 여는 동안 채팅에 치던 글이 표로 들어가지 않게 한다.
-        if (Shell?.TypingInChat == true) return;
+        if (_keepFocusAway || Shell?.TypingInChat == true) return;
         TableView.UpdateLayout();
         if (TableView.ItemContainerGenerator.ContainerFromIndex(row) is DataGridRow container &&
             TableView.Columns[column].GetCellContent(container)?.Parent is DataGridCell cell)

@@ -207,6 +207,8 @@ public partial class ViewerPane : UserControl
     private int BeginOpen(string path)
     {
         _pendingPath = path;
+        // 읽기 전의 상태를 적어 두어야, 읽는 사이에 바뀐 것도 바뀐 것으로 안다.
+        _opening = FileVersion.Of(path);
         UpdateNavigationButtons();
         // 여는 동안에도 탭에 이름이 보이고, 같은 파일을 또 열라고 하면 이 탭을 찾을 수 있게 한다.
         if (_kind == MediaKind.None) SetHeader(Path.GetFileName(path));
@@ -220,6 +222,7 @@ public partial class ViewerPane : UserControl
         KeepEdits();
         _pendingPath = null;
         _currentPath = path;
+        (_seen, _opening, _rejected) = (_opening, null, null);
     }
 
     /// <summary>
@@ -622,12 +625,14 @@ public partial class ViewerPane : UserControl
         _shown = true;
         WatchPointer();
         OpenInitial();
+        FollowFile(true);
     }
 
     /// <summary>다른 탭으로 넘어가 화면에서 가려질 때 부른다. 보이지 않는 동영상이 소리만 내며 돌지 않게 멈춘다.</summary>
     public void OnHidden()
     {
         _shown = false;
+        FollowFile(false);
         WatchPointer();
         HideDropHint();
         if (_kind == MediaKind.Video && _video is { IsPaused: false } video)
@@ -813,6 +818,7 @@ public partial class ViewerPane : UserControl
         _statusTimer.Stop();
         _animationTimer.Stop();
         _resizeTimer.Stop();
+        FollowFile(false);
         WatchPointer();
         _closing.Cancel();
         ClearPages();

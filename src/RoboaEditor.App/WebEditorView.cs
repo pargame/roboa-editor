@@ -330,6 +330,44 @@ internal sealed class WebEditorView : IDisposable
     /// </summary>
     public Task<JsonElement> RequestAsync(string method, JsonElement parameters) => CallAsync(method, parameters);
 
+    // 편집기 안에서 문서를 스크롤하는 칸. 편집기마다 이름이 다르므로 스크롤되는 칸 가운데 가장 큰 것으로 찾는다.
+    private const string FindScroller = """
+        const findScroller = () => {
+          const pages = [document, ...[...document.querySelectorAll('iframe')].map((frame) => frame.contentDocument).filter(Boolean)];
+          let [found, largest] = [null, 0];
+          for (const page of pages)
+            for (const element of page.querySelectorAll('*')) {
+              const size = element.clientWidth * element.clientHeight;
+              if (size <= largest || element.scrollHeight <= element.clientHeight + 1) continue;
+              if (/auto|scroll/.test(page.defaultView.getComputedStyle(element).overflowY)) [found, largest] = [element, size];
+            }
+          return found;
+        };
+        """;
+
+    /// <summary>문서를 세로로 어디까지 내려 보고 있는지. RestoreScrollAsync에 그대로 넘긴다.</summary>
+    public async Task<double> ReadScrollAsync()
+    {
+        var top = await _view.CoreWebView2.ExecuteScriptAsync($"(() => {{ {FindScroller} return findScroller()?.scrollTop ?? 0; }})()");
+        return double.TryParse(top, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
+    }
+
+    /// <summary>문서를 새로 넣은 뒤 보던 자리로 돌아간다. 쪽이 놓이면서 높이가 늘어나므로 닿을 때까지 잠깐 되풀이한다.</summary>
+    public Task RestoreScrollAsync(double top) => top <= 0 ? Task.CompletedTask : _view.CoreWebView2.ExecuteScriptAsync($$"""
+        (() => {
+          {{FindScroller}}
+          const top = {{top.ToString(System.Globalization.CultureInfo.InvariantCulture)}};
+          let [tries, held] = [30, 0];
+          const place = () => {
+            const scroller = findScroller();
+            held = scroller && Math.abs(scroller.scrollTop - top) < 2 ? held + 1 : 0;
+            if (held === 0) scroller?.scrollTo({ top, behavior: 'instant' });
+            if (held < 5 && --tries > 0) setTimeout(place, 50);
+          };
+          place();
+        })()
+        """);
+
     /// <summary>편집기에 키보드 포커스를 준다.</summary>
     public void Focus() => _view.Focus();
 

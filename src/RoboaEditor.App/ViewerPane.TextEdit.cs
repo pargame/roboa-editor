@@ -347,10 +347,10 @@ public partial class ViewerPane
     /// <summary>이어 보기에서는 쪽이 보이지 않으므로 쪽 수를 적지 않는다.</summary>
     private string DescribeDocument(string path) => DescribeFile(path, Reading ? null : $"{_document?.PageCount}쪽");
 
-    /// <summary>저장한 내용으로 문서를 다시 열어 그린다. 보던 쪽이 남아 있으면 그 쪽을 그대로 보여 준다.</summary>
-    private async Task ReloadDocumentAsync()
+    /// <summary>저장한 내용으로 문서를 다시 열어 그린다. 보던 쪽이 남아 있으면 그 쪽을 그대로 보여 준다. 열지 못했으면 보던 문서를 두고 false.</summary>
+    private async Task<bool> ReloadDocumentAsync()
     {
-        if (_currentPath is not { } path || _plugins.FindDocument(Path.GetExtension(path)) is not { } renderer) return;
+        if (_currentPath is not { } path || _plugins.FindDocument(Path.GetExtension(path)) is not { } renderer) return false;
         var version = _openVersion;
         using var busy = Busy("고친 내용으로 다시 그리는 중이에요");
         try
@@ -359,7 +359,7 @@ public partial class ViewerPane
             if (version != _openVersion || path != _currentPath)
             {
                 document.Dispose();
-                return;
+                return true;
             }
             StopGlide();
             Pages.Clear();
@@ -368,10 +368,12 @@ public partial class ViewerPane
             _page = Math.Min(_page, document.PageCount - 1);
             SetDefaultStatus(DescribeDocument(path));
             await ShowPagesAsync();
+            return true;
         }
         catch (Exception ex)
         {
             ShowStatus($"문서를 다시 그리지 못했어요: {ex.Message}");
+            return false;
         }
     }
 

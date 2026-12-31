@@ -152,6 +152,7 @@ public partial class ViewerPane
 
     private void AfterSave()
     {
+        if (_currentPath is { } path) _seen = FileVersion.Of(path);
         FinishDraft();
         SettleTemporary();
         UpdateNavigationButtons();

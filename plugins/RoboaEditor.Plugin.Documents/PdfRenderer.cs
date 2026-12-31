@@ -7,7 +7,6 @@ using Windows.Data.Pdf;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 namespace RoboaEditor.Plugin.Documents;
@@ -51,11 +50,8 @@ internal sealed class PdfPages(PdfDocument pdf) : IReadableDocument
         OcrEngine.TryCreateFromLanguage(new Language("ko")) ?? OcrEngine.TryCreateFromUserProfileLanguages()
         ?? throw new InvalidOperationException("이 PC의 Windows에 글자 인식 기능이 없어요. Windows 설정의 언어에서 한국어를 추가하면 돼요"));
 
-    public static PdfPages Open(string path) => Load(() =>
-    {
-        var file = StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask().GetAwaiter().GetResult();
-        return PdfDocument.LoadFromFileAsync(file).AsTask().GetAwaiter().GetResult();
-    });
+    /// <summary>파일을 메모리로 읽어 연다. 엔진에 파일을 맡기면 보는 동안 다른 프로그램이 그 PDF에 저장하지 못한다.</summary>
+    public static PdfPages Open(string path) => Open(SharedFile.ReadAllBytes(path));
 
     /// <summary>메모리에 있는 PDF를 연다. 파일을 쥐고 있지 않으므로 읽은 파일은 바로 지워도 된다.</summary>
     public static PdfPages Open(byte[] data) => Load(() =>
