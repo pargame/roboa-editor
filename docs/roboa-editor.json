@@ -863,8 +863,8 @@
                     "RoboaEditor.Plugin.Documents (WordRenderer: .docx·.docm 직접 읽기, .doc는 Word 변환) · .docx만 웹 편집기(docx-editor.dev)와 문단 고치기 지원"
                   ],
                   [
-                    "문서 · 마크다운/텍스트 (3)",
-                    ".md, .markdown, .txt",
+                    "문서 · 마크다운/텍스트 (4)",
+                    ".md, .markdown, .txt, .toml",
                     "RoboaEditor.Plugin.Documents (MarkdownRenderer·Markdig, TextRenderer)"
                   ],
                   [
@@ -1088,7 +1088,7 @@
                 "body": [
                   "마크다운(.md, .markdown)은 Markdig(고급 확장·YAML 프론트매터)로 해석해 GitHub 모양에 맞춘 한 장 이어 보기로 보여 준다(ViewerPane.Reading.cs). 표, 할 일 목록, 각주, 코드 블록, 인용을 그리며, 본문 최대 너비는 A4 너비(794px)에 맞춘다. 인쇄·다른 형식으로 저장·도장 넣기를 위해 A4(20mm 여백) 쪽으로 나눈 문서도 함께 열어 두고, 도장 패널이 열려 있거나 놓인 도장이 남아 있는 동안에는 보던 스크롤 비율에 맞는 쪽을 보여 준다.",
                   "마크다운의 그림은 파일 옆의 로컬 경로(상대 경로·file://)와 data: base64 주소만 읽어 들인다. 인터넷 주소의 그림은 문서를 열 때 외부로 요청이 나가지 않도록 내려받지 않고 '[그림: 이름]' 글자로 자리만 표시한다. 이어 보기에서는 휠과 ↑ / ↓(48px씩)로 스크롤하고, ← / →와 Space / Shift+Space로 한 화면씩, Home / End로 처음과 끝으로 이동한다.",
-                  "텍스트 파일(.txt)은 A4(20mm 여백) 쪽에 줄마다 문단 하나로 나누어 고정폭이 아닌 본문 글꼴(Segoe UI·맑은 고딕, 탭은 공백 4칸)로 보여 준다. 마크다운과 텍스트 모두 UTF-8 BOM, UTF-16 LE/BE BOM, BOM 없는 UTF-8, 한글 Windows CP949 순서로 인코딩을 판별한다."
+                  "일반 텍스트(.txt)와 TOML 설정 파일(.toml)은 A4(20mm 여백) 쪽에 줄마다 문단 하나로 나누어 고정폭이 아닌 본문 글꼴(Segoe UI·맑은 고딕, 탭은 공백 4칸)로 보여 준다. 마크다운과 텍스트 모두 UTF-8 BOM, UTF-16 LE/BE BOM, BOM 없는 UTF-8, 한글 Windows CP949 순서로 인코딩을 판별한다."
                 ],
                 "facts": [
                   [
@@ -1097,7 +1097,7 @@
                   ],
                   [
                     "텍스트 확장자",
-                    ".txt"
+                    ".txt, .toml"
                   ],
                   [
                     "인코딩 판별 순서",
@@ -1115,7 +1115,7 @@
               }
             ],
             "body": [
-              "문서는 형식과 상황에 따라 세 가지 화면으로 보여 준다. 한글(.hwp, .hwpx)과 Word(.docx)는 WebView2를 쓸 수 있으면 열자마자 웹 편집기로 띄우고, 마크다운(.md, .markdown)은 쪽으로 끊지 않고 한 장으로 이어 보며, PDF·AI·.docm·.doc·텍스트(.txt)와 편집기를 띄우지 못한 한글·Word 문서는 쪽으로 나눠 그린다.",
+              "문서는 형식과 상황에 따라 세 가지 화면으로 보여 준다. 한글(.hwp, .hwpx)과 Word(.docx)는 WebView2를 쓸 수 있으면 열자마자 웹 편집기로 띄우고, 마크다운(.md, .markdown)은 쪽으로 끊지 않고 한 장으로 이어 보며, PDF·AI·.docm·.doc·텍스트(.txt, .toml)와 편집기를 띄우지 못한 한글·Word 문서는 쪽으로 나눠 그린다.",
               "웹 편집기나 이어 보기로 열더라도 문서 플러그인이 만든 쪽 보기 문서(IDocument)를 함께 열어 둔다. 인쇄, 다른 형식으로 저장, 도장 넣기는 이 쪽 보기를 기준으로 동작하며, 도장 패널을 여는 동안에는 화면도 쪽 보기로 전환한다.",
               "쪽 보기는 쪽을 세로로 이어 붙이고 사이에 구분선 하나만 두어(PageStrip) 끊기지 않고 스크롤한다. 쪽마다 한 쪽이 화면에 다 들어오는 크기로 놓으므로 가로·세로 쪽이 섞여 있어도 쪽 하나가 잘리지 않는다. 화면 가운데의 쪽을 먼저 그려 문서를 띄우고, 이어서 가까운 쪽부터 앞뒤로 미리 그려 둔다. 그림이 128MB를 넘으면 더 먼 쪽은 그리지 않고, 그 밖으로 멀어진 쪽은 버린다. 확대해서 메모리가 모자라면 앞뒤 쪽을 확대하지 않은 크기로라도 그려 둔다. 아직 그리지 못한 쪽은 흰 종이로 보인다.",
               "창 크기, 모니터 DPI, 확대 배율에 맞춰 쪽을 다시 그린다. 창 크기를 바꾸거나 확대한 뒤 150ms 동안 추가 변경이 없으면 현재 배율로 다시 렌더링하므로(긴 변 최대 8000픽셀) 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않는다. 창 크기가 바뀌어도 화면 가운데에 있던 자리는 그대로 둔다(_pageAnchor)."
@@ -2077,7 +2077,7 @@
                   "plugins/RoboaEditor.Plugin.Documents/TextRenderer.cs"
                 ],
                 "body": [
-                  "텍스트(.txt)는 TextEditBox 하나를 전체 화면에 띄우고, 마크다운(.md, .markdown)처럼 ITextPreviewFormat이 있는 형식은 왼쪽에 TextEditBox, 오른쪽에 FlowDocumentScrollViewer(TextPreview)를 반씩 나눠 띄운다. 두 칸 사이의 경계선(TextPreviewSplitter)은 ShowsPreview=\"True\"로 설정해 끄는 동안에는 선만 따라오고 손을 놓을 때 너비를 나눈다.",
+                  "텍스트(.txt, .toml)는 TextEditBox 하나를 전체 화면에 띄우고, 마크다운(.md, .markdown)처럼 ITextPreviewFormat이 있는 형식은 왼쪽에 TextEditBox, 오른쪽에 FlowDocumentScrollViewer(TextPreview)를 반씩 나눠 띄운다. 두 칸 사이의 경계선(TextPreviewSplitter)은 ShowsPreview=\"True\"로 설정해 끄는 동안에는 선만 따라오고 손을 놓을 때 너비를 나눈다.",
                   "글 고치기를 시작할 때 문서에 도장이 놓여 있으면 먼저 도장을 저장할지 묻고 도장을 걷어 낸다. 다른 파일에서 고친 실행 취소 기록이 남지 않도록 TextEditBox.IsUndoEnabled를 한 번 껐다 켠 뒤 원문을 채운다. 붙여넣기로 연 임시 글 탭이나 AI 편집본은 고치는 화면을 끌 수 없다.",
                   "마크다운 미리보기는 원문 입력 상자의 스크롤 비율(VerticalOffset / ScrollableHeight)을 따라 스크롤하고, 원문이 한 화면에 다 들어가면 직전에 보던 자리(_previewOffset)를 지킨다. 창 크기를 바꾸는 동안에는 긴 문서가 매 프레임 줄 바꿈을 다시 계산해 멈추지 않도록 미리보기 너비를 고정해 두었다가, 손을 멈춘 뒤 300ms가 지나면 새 너비로 한 번만 맞춘다."
                 ],
@@ -2211,7 +2211,7 @@
                 ],
                 "rows": [
                   [
-                    "텍스트 (.txt)",
+                    "텍스트 (.txt, .toml)",
                     "원문 전체를 입력 상자 하나에서 고침",
                     "ITextDocumentFormat"
                   ],
@@ -4976,7 +4976,7 @@
             "body": [
               "문서와 표는 화면을 눌러 가며 고치지 않고 read_document·edit_document·save_document 세 도구로 직접 읽고 고치고 저장한다. DocumentTools가 도구 정의와 공통 인자·결과 형식을 맡고, ViewerPane.Document.cs가 지금 열린 파일에 따라 표(Table)·웹 편집기(Web)·텍스트(Text) 세 경로 가운데 하나를 고른다. PDF는 읽을 때만 쪽(Pages) 경로를 쓴다.",
               "형식마다 사람이 고칠 때와 같은 편집기(TableEditor, 글 고치기 입력 상자, 한글·Word 웹 편집기)를 거치므로 실행 취소와 저장 안 함 표시가 사람과 똑같이 동작한다. 고친 결과는 보던 탭을 건드리지 않고 저장하지 않은 편집본 탭(ViewerPane.Draft.cs)에 띄우며, 이미 편집본이거나 고치고 있던 탭이면 그 탭에 이어서 고친다.",
-              "한글(.hwp, .hwpx), Word(.docx), 마크다운(.md), 텍스트(.txt), CSV·TSV, 엑셀(.xlsx, 변환해 연 .xls)만 이 도구로 읽고 고친다. PDF는 읽기만 한다. .doc, 3D 모델, 웹 편집기를 띄우지 못해 쪽 보기나 문단 고치기 화면으로 연 문서는 거절한다. 공통 주소·묶음 규칙과 형식별 구현은 아래 네 블록에 둔다."
+              "한글(.hwp, .hwpx), Word(.docx), 마크다운(.md), 텍스트(.txt, .toml), CSV·TSV, 엑셀(.xlsx, 변환해 연 .xls)만 이 도구로 읽고 고친다. PDF는 읽기만 한다. .doc, 3D 모델, 웹 편집기를 띄우지 못해 쪽 보기나 문단 고치기 화면으로 연 문서는 거절한다. 공통 주소·묶음 규칙과 형식별 구현은 아래 네 블록에 둔다."
             ]
           }
         ],
@@ -5650,7 +5650,7 @@
                 "body": [
                   "Word 문서(.docx, .docm)는 DocxReader가 zip 안의 word/document.xml을 읽어 공통 모델로 옮긴다. 문서 기본값(docDefaults)과 스타일 상속(basedOn, 최대 20단계)은 word/styles.xml에서, 번호 정의(numStyleLink·lvlOverride 포함)는 word/numbering.xml에서, 각주·미주는 word/footnotes.xml·word/endnotes.xml에서, 홀짝 머리말 구분 여부는 word/settings.xml에서 읽는다. 테마 글꼴(theme1.xml), 머리말·꼬리말(headerReference·footerReference), 본문·머리말·각주 속 그림(a:blip, VML imagedata)은 각 부분의 관계 파일(_rels/*.rels)로 대상 경로를 찾아 따라간다.",
                   "문단 속 구역 설정(w:pPr/w:sectPr)은 그 문단까지를 한 구역으로 끝내고, 마지막 구역은 body/sectPr로 닫는다. 내용 컨트롤(sdt)·삽입 변경(ins)·AlternateContent(Choice 우선)는 감싼 요소를 풀어 읽고 삭제 변경(del)은 건너뛴다. 단순 필드(fldSimple)와 복합 필드(fldChar) 가운데 PAGE 필드는 저장된 결과 글자를 건너뛰고 DocPageNumber로 바꾼다. 떠 있는 그림과 글상자(wp:anchor, VML)는 좌표를 따르지 않고 놓인 문단 자리에 넣으며, 첫 쪽 전용 머리말(type=\"first\")은 생략한다. 예전 .doc 형식은 WordRenderer가 설치된 Microsoft Word를 숨김 COM으로 불러 임시 .docx로 변환한 뒤 DocxReader에 넘긴다.",
-                  "마크다운(.md, .markdown)은 MarkdownReader가 Markdig(UseAdvancedExtensions, UseYamlFrontMatter) 구문 트리를 따라가며 A4(여백 20mm) 단일 구역 모델로 옮긴다. YAML 머리말은 건너뛰고 표·할 일 목록·각주·코드 블록·인용·인라인 HTML(<br>, <img>)을 변환한다. 그림은 문서 폴더 기준 로컬 파일과 data:...;base64 주소만 읽고, 원격 URL은 내려받지 않고 [그림: 이름] 글자로 대체한다. 일반 텍스트(.txt)는 TextRenderer가 MarkdownReader.ReadPlain으로 줄마다 문단 하나로 읽는다."
+                  "마크다운(.md, .markdown)은 MarkdownReader가 Markdig(UseAdvancedExtensions, UseYamlFrontMatter) 구문 트리를 따라가며 A4(여백 20mm) 단일 구역 모델로 옮긴다. YAML 머리말은 건너뛰고 표·할 일 목록·각주·코드 블록·인용·인라인 HTML(<br>, <img>)을 변환한다. 그림은 문서 폴더 기준 로컬 파일과 data:...;base64 주소만 읽고, 원격 URL은 내려받지 않고 [그림: 이름] 글자로 대체한다. 일반 텍스트(.txt, .toml)는 TextRenderer가 MarkdownReader.ReadPlain으로 줄마다 문단 하나로 읽는다."
                 ],
                 "facts": [
                   [
@@ -5778,7 +5778,7 @@
                   ],
                   [
                     "TextRenderer",
-                    ".txt",
+                    ".txt, .toml",
                     "MarkdownReader.ReadPlain → LaidOutDocument"
                   ]
                 ]
