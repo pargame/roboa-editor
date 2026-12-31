@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using RoboaEditor.App;
 using RoboaEditor.Core;
 using RoboaEditor.Plugin.Documents;
 
@@ -9,9 +10,9 @@ public static class TextFileTests
 {
     private static readonly ITextDocumentFormat Format = new TextRenderer();
 
-    private static string Temp(byte[] bytes)
+    private static string Temp(byte[] bytes, string extension = ".txt")
     {
-        var path = Path.Combine(Path.GetTempPath(), $"roboa-text-{Guid.NewGuid():N}.txt");
+        var path = Path.Combine(Path.GetTempPath(), $"roboa-text-{Guid.NewGuid():N}{extension}");
         File.WriteAllBytes(path, bytes);
         return path;
     }
@@ -63,6 +64,27 @@ public static class TextFileTests
         var saved = Edit(Encoding.GetEncoding(949).GetBytes("한글 문서"), text => text + " ✔ 😀");
         Check.Equal("EFBBBF", Convert.ToHexString(saved.AsSpan(0, 3)));
         Check.Equal("한글 문서 ✔ 😀", Encoding.UTF8.GetString(saved.AsSpan(3)));
+    }
+
+    public static void TOML을_텍스트로_열고_주석과_들여쓰기를_유지해_저장한다()
+    {
+        using var plugins = PluginHost.Create(new([typeof(TextRenderer)], []));
+        var renderer = plugins.FindDocument(".toml") ?? throw new CheckFailed("TOML 문서를 열 수 없어요");
+        var format = plugins.FindText(".TOML") ?? throw new CheckFailed("TOML 원문을 고칠 수 없어요");
+        const string original = "[server]\n  port = 8080 # 기본 포트\n";
+        var path = Temp(Encoding.UTF8.GetBytes(original), ".toml");
+        try
+        {
+            using var shown = renderer.Open(path);
+            Check.Equal(1, shown.PageCount);
+            var document = format.ReadText(path);
+            format.WriteText(document with { Text = document.Text.Replace("8080", "9090") }, path);
+            Check.Equal("[server]\n  port = 9090 # 기본 포트\n", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     public static void 마크다운도_원문을_고쳐_저장한다()

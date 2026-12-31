@@ -8,7 +8,7 @@ public sealed class TextRenderer : IDocumentRenderer, ITextDocumentFormat
 {
     public string Name => "텍스트 문서 읽기";
 
-    public IReadOnlyCollection<string> Extensions { get; } = [".txt"];
+    public IReadOnlyCollection<string> Extensions { get; } = [".txt", ".toml"];
 
     public IDocument Open(string path)
     {
